@@ -4,7 +4,7 @@ import warnings
 import numpy as np
 import pytest
 from conftest import requires_gcc
-from sklearn import ensemble, linear_model, svm, tree
+from sklearn import ensemble, linear_model, neural_network, svm, tree
 from sklearn.datasets import make_classification, make_regression
 
 from sklearn2c import SUPPORTED_MODELS, probe_inputs, transpile, verify_predictions
@@ -39,6 +39,24 @@ with warnings.catch_warnings():
         "LogisticRegression_multiclass": linear_model.LogisticRegression(max_iter=2000).fit(Xc, yc),
         "RidgeClassifier": linear_model.RidgeClassifier().fit(Xc, yc),
         "LinearSVC": svm.LinearSVC(random_state=0).fit(Xb, yb),
+        "RandomForestClassifier_pure_binary": ensemble.RandomForestClassifier(15, random_state=0).fit(Xb, yb),
+        "ExtraTreesClassifier_pure": ensemble.ExtraTreesClassifier(15, random_state=0).fit(Xc, yc),
+        "GradientBoostingClassifier": ensemble.GradientBoostingClassifier(n_estimators=30, random_state=0).fit(Xb, yb),
+        "GradientBoostingClassifier_multiclass":
+            ensemble.GradientBoostingClassifier(n_estimators=20, random_state=0).fit(Xc, yc),
+        "GradientBoostingRegressor": ensemble.GradientBoostingRegressor(n_estimators=40, random_state=0).fit(Xr, yr),
+        "HistGradientBoostingClassifier":
+            ensemble.HistGradientBoostingClassifier(max_iter=30, random_state=0).fit(Xb, yb),
+        "HistGradientBoostingClassifier_multiclass":
+            ensemble.HistGradientBoostingClassifier(max_iter=20, random_state=0).fit(Xc, yc),
+        "HistGradientBoostingRegressor":
+            ensemble.HistGradientBoostingRegressor(max_iter=40, random_state=0).fit(Xr, yr),
+        "MLPClassifier": neural_network.MLPClassifier(hidden_layer_sizes=(12,), max_iter=400, random_state=0).fit(Xb, yb),
+        "MLPClassifier_multiclass":
+            neural_network.MLPClassifier(hidden_layer_sizes=(12, 8), max_iter=400, random_state=0).fit(Xc, yc),
+        "MLPClassifier_tanh":
+            neural_network.MLPClassifier(hidden_layer_sizes=(8, 8, 8), activation="tanh", max_iter=400, random_state=0).fit(Xc, yc),
+        "MLPRegressor": neural_network.MLPRegressor(hidden_layer_sizes=(12,), max_iter=600, random_state=0).fit(Xr, yr / 100),
     }
 
 
@@ -56,7 +74,7 @@ def test_parity_probe_inputs(name):
 @pytest.mark.parametrize("name", sorted(MODELS))
 def test_parity_training_data(name):
     model = MODELS[name]
-    X = {6: Xc}[model.n_features_in_]
+    X = Xc
     report = verify_predictions(model, X=X)
     assert report.ok, report.summary()
 

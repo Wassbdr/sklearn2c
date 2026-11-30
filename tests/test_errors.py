@@ -2,10 +2,9 @@
 import numpy as np
 import pytest
 from sklearn.cluster import KMeans
-from sklearn.ensemble import GradientBoostingClassifier
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
+from sklearn.preprocessing import MinMaxScaler, PolynomialFeatures, StandardScaler
 from sklearn.svm import SVC
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 from sklearn.linear_model import LinearRegression, LogisticRegression
@@ -38,10 +37,11 @@ def test_labels_outside_int32_rejected():
 @pytest.mark.parametrize("model", [
     KNeighborsClassifier(n_neighbors=1).fit(X, [0, 0, 1, 1]),
     SVC().fit(X, [0, 0, 1, 1]),
-    GradientBoostingClassifier(n_estimators=2).fit(X, [0, 0, 1, 1]),
     KMeans(n_clusters=2, n_init=1, random_state=0).fit(X),
-    make_pipeline(StandardScaler(), LogisticRegression()).fit(X, [0, 0, 1, 1]),
-], ids=lambda m: type(m).__name__)
+    make_pipeline(PolynomialFeatures(), LogisticRegression()).fit(X, [0, 0, 1, 1]),
+    make_pipeline(StandardScaler(), KNeighborsClassifier(n_neighbors=1)).fit(X, [0, 0, 1, 1]),
+    make_pipeline(StandardScaler(), MinMaxScaler()).fit(X),
+], ids=["KNeighborsClassifier", "SVC", "KMeans", "pipeline_transformer", "pipeline_estimator", "pipeline_no_estimator"])
 def test_unsupported_model_types_rejected(model):
     with pytest.raises(UnsupportedModelError, match="not supported.*Supported estimators"):
         transpile(model)

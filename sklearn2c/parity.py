@@ -7,7 +7,7 @@ from fractions import Fraction
 
 import numpy as np
 
-from .codegen import float32_at_or_below, inspect_model, transpile
+from .codegen import inspect_model, transpile
 from .native import compile_shared
 
 # Published regression tolerance:  |c - sk| <= REG_RTOL * max(1, |sk|, S)
@@ -25,26 +25,24 @@ class ParityReport:
     max_abs_error: float = 0.0
     tolerance: str = "exact label match"
     mismatches: list = field(default_factory=list)  # (row, sklearn, c) for the first few
+    exact: bool = True  # False for fixed-point output, where mismatches are a measured loss
 
     @property
     def ok(self) -> bool:
         return self.n_mismatches == 0
 
     def summary(self) -> str:
-        status = "OK" if self.ok else "FAIL"
+        status = "OK" if self.ok else ("FAIL" if self.exact else "LOSS")
         extra = "" if self.is_classifier else f", max |err| {self.max_abs_error:.3g}"
         return (f"parity {status}: {self.n_samples - self.n_mismatches}/{self.n_samples} samples match "
                 f"({self.n_mismatches} mismatches, {self.tolerance}{extra})")
 
 
 def _split_points(model):
-    trees = [model] if hasattr(model, "tree_") else list(getattr(model, "estimators_", []))
-    pts = []
-    for est in trees:
-        t = est.tree_
-        inner = t.children_left != -1
-        pts.extend(zip(t.feature[inner].tolist(), t.threshold[inner].tolist()))
-    return pts
+    """``(feature, cut)`` per split: raw float32 inputs ``<= cut`` go left (scalers included)."""
+    from ._trees import split_cuts
+
+    return split_cuts(model)
 
 
 def probe_inputs(model, n_random: int = 1000, seed: int = 0, X_ref=None, max_boundary: int = 2000) -> np.ndarray:
@@ -71,7 +69,7 @@ def probe_inputs(model, n_random: int = 1000, seed: int = 0, X_ref=None, max_bou
         base = (lo - 0.1 * span + rng.random((len(pts), spec.n_features)) * 1.2 * span).astype(np.float32)
         on, above = base.copy(), base.copy()
         for i, (f, t) in enumerate(pts):
-            le = float32_at_or_below(t)
+            le = np.float32(t)
             on[i, f] = le
             above[i, f] = np.nextafter(le, np.float32(np.inf), dtype=np.float32)
         rows += [on, above]
@@ -123,22 +121,28 @@ def linear_boundary_probes(model, rel_distances=(0, 1e-7, 3e-7, 1e-6, 3e-6, 1e-5
 
 
 def _linear_scale(model, X):
-    coef = np.atleast_2d(model.coef_).astype(np.float64)
-    b = np.abs(np.atleast_1d(model.intercept_)).astype(np.float64)
-    return (np.abs(X.astype(np.float64)) @ np.abs(coef).T + b).max(axis=1)
+    from ._dense import layers_of
+    from .codegen import Preprocess, split_pipeline
+
+    transformers, final = split_pipeline(model)
+    (coef, b), = layers_of(inspect_model(model), final, Preprocess(transformers, X.shape[1]))
+    return (np.abs(X.astype(np.float64)) @ np.abs(coef).T + np.abs(b)).max(axis=1)
 
 
 def verify_predictions(model, c_source: str | None = None, X=None, *, prefix: str = "model",
                        cc: str | None = None, cflags: tuple[str, ...] = ("-O2",), seed: int = 0,
-                       compiled=None) -> ParityReport:
+                       compiled=None, quantize: str | None = None, calibration=None) -> ParityReport:
     """Compile the generated C, run it on X and compare with ``model.predict``.
 
     ``X`` defaults to :func:`probe_inputs`. Inputs are rounded to float32 (the
     C ABI) before both sides see them, so the comparison is like for like.
+
+    With ``quantize`` the report counts disagreements of the fixed-point code; they
+    are expected and ``report.exact`` is False.
     """
     spec = inspect_model(model)
     if c_source is None:
-        c_source = transpile(model, prefix=prefix)
+        c_source = transpile(model, prefix=prefix, quantize=quantize, calibration=calibration)
     X = probe_inputs(model, seed=seed) if X is None else np.asarray(X, dtype=np.float32)
     lib = compiled or compile_shared(c_source, prefix=prefix, is_classifier=spec.is_classifier,
                                      n_features=spec.n_features, cc=cc, cflags=cflags)
@@ -147,7 +151,8 @@ def verify_predictions(model, c_source: str | None = None, X=None, *, prefix: st
 
     if spec.is_classifier:
         bad = np.flatnonzero(np.asarray(expected) != got)
-        return ParityReport(spec.name, True, len(X), int(bad.size),
+        return ParityReport(spec.description, True, len(X), int(bad.size), exact=quantize is None,
+                            tolerance="exact label match" if quantize is None else f"{quantize} fixed point",
                             mismatches=[(int(i), expected[i].item(), int(got[i])) for i in bad[:10]])
 
     expected = np.asarray(expected, dtype=np.float64).ravel()
@@ -156,6 +161,7 @@ def verify_predictions(model, c_source: str | None = None, X=None, *, prefix: st
     if spec.family == "linear":
         scale = np.maximum(scale, _linear_scale(model, X))
     bad = np.flatnonzero(err > REG_RTOL * scale)
-    return ParityReport(spec.name, False, len(X), int(bad.size), float(err.max(initial=0.0)),
+    return ParityReport(spec.description, False, len(X), int(bad.size), float(err.max(initial=0.0)),
+                        exact=quantize is None,
                         tolerance=f"|err| <= {REG_RTOL:g} * max(1, |y|, sum|w*x|)",
                         mismatches=[(int(i), float(expected[i]), float(got[i])) for i in bad[:10]])

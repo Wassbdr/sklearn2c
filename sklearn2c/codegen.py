@@ -9,15 +9,20 @@ Every generated file exposes the same contract (``<prefix>`` defaults to ``model
     /* regressors */
     SKLEARN2C_REAL model_predict(const float *x); /* float unless -DSKLEARN2C_REAL=double */
 
-Inputs are ``float`` because scikit-learn's tree models cast inputs to
-float32 before predicting.  Tree thresholds are emitted as the largest
-float32 that is ``<=`` the float64 threshold, which makes ``x <= t`` in C
-bit-identical to scikit-learn's ``(double)x <= threshold`` for every float input.
+With ``quantize="int16"`` or ``"int8"`` the file also exposes ``model_quantize`` and
+``model_predict_q`` which work on integer features (see :mod:`sklearn2c._quant`).
+
+Inputs are ``float`` because scikit-learn's tree models cast inputs to float32
+before predicting. A split ``x <= threshold`` is emitted as an integer compare
+of the IEEE-754 bit pattern of ``x`` against the largest float32 that is
+``<=`` the float64 threshold, which is bit-identical to scikit-learn's
+``(double)x <= threshold`` for every finite float input.
 """
 
 from __future__ import annotations
 
 import re
+import warnings
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -37,6 +42,10 @@ SUPPORTED_MODELS = {
     "RandomForestRegressor": ("forest", False),
     "ExtraTreesClassifier": ("forest", True),
     "ExtraTreesRegressor": ("forest", False),
+    "GradientBoostingClassifier": ("boosting", True),
+    "GradientBoostingRegressor": ("boosting", False),
+    "HistGradientBoostingClassifier": ("boosting", True),
+    "HistGradientBoostingRegressor": ("boosting", False),
     "LinearRegression": ("linear", False),
     "Ridge": ("linear", False),
     "Lasso": ("linear", False),
@@ -44,14 +53,21 @@ SUPPORTED_MODELS = {
     "LogisticRegression": ("linear", True),
     "RidgeClassifier": ("linear", True),
     "LinearSVC": ("linear", True),
+    "MLPClassifier": ("mlp", True),
+    "MLPRegressor": ("mlp", False),
 }
 
+# transformers accepted in front of a supported estimator inside a Pipeline
+SUPPORTED_TRANSFORMERS = ("StandardScaler", "MinMaxScaler")
+
+QUANTIZE_BITS = {"int16": 16, "int8": 8}
+
 _HINTS = {
-    "Pipeline": "export the final estimator and apply the preprocessing in your firmware "
-    "(or fold a StandardScaler into the linear coefficients) before calling predict().",
     "SVC": "kernel SVMs are not supported; LinearSVC is.",
-    "GradientBoostingClassifier": "gradient boosting is on the roadmap; RandomForestClassifier is supported.",
-    "GradientBoostingRegressor": "gradient boosting is on the roadmap; RandomForestRegressor is supported.",
+    "NuSVC": "kernel SVMs are not supported; LinearSVC is.",
+    "SGDClassifier": "export an equivalent LogisticRegression or LinearSVC.",
+    "XGBClassifier": "only scikit-learn estimators are supported; HistGradientBoostingClassifier is.",
+    "LGBMClassifier": "only scikit-learn estimators are supported; HistGradientBoostingClassifier is.",
 }
 
 
@@ -64,10 +80,15 @@ class ModelSpec:
     is_classifier: bool
     n_features: int
     classes: list[int] = field(default_factory=list)
+    transformers: list[str] = field(default_factory=list)
 
     @property
     def n_classes(self) -> int:
         return len(self.classes)
+
+    @property
+    def description(self) -> str:
+        return " -> ".join([*self.transformers, self.name])
 
 
 # ---------------------------------------------------------------------------
@@ -102,20 +123,34 @@ def _int_labels(model) -> list[int]:
     return values
 
 
-def inspect_model(model) -> ModelSpec:
-    """Validate ``model`` and describe it, or raise a clear error."""
-    name = type(model).__name__
-    if name not in SUPPORTED_MODELS:
-        supported = ", ".join(sorted(SUPPORTED_MODELS))
-        hint = _HINTS.get(name, "")
-        raise UnsupportedModelError(
-            f"{name} is not supported by sklearn2c. {hint + ' ' if hint else ''}"
-            f"Supported estimators: {supported}."
-        )
-    check_is_fitted(model)
-    family, is_clf = SUPPORTED_MODELS[name]
-    n_features = int(model.n_features_in_)
+def _unsupported(name: str, extra: str = "") -> UnsupportedModelError:
+    supported = ", ".join(sorted(SUPPORTED_MODELS))
+    hint = extra or _HINTS.get(name, "")
+    return UnsupportedModelError(
+        f"{name} is not supported by sklearn2c. {hint + ' ' if hint else ''}"
+        f"Supported estimators: {supported}; optionally behind "
+        f"{' / '.join(SUPPORTED_TRANSFORMERS)} steps in a Pipeline."
+    )
 
+
+def split_pipeline(model):
+    """Return ``(transformers, final_estimator)``; ``transformers`` is empty for a bare estimator."""
+    if type(model).__name__ != "Pipeline":
+        return [], model
+    check_is_fitted(model)
+    steps = [est for _, est in model.steps if est is not None and est != "passthrough"]
+    if not steps:
+        raise _unsupported("Pipeline", "the pipeline has no estimator.")
+    for tr in steps[:-1]:
+        tname = type(tr).__name__
+        if tname not in SUPPORTED_TRANSFORMERS:
+            raise _unsupported(f"Pipeline step {tname}")
+    if type(steps[-1]).__name__ in SUPPORTED_TRANSFORMERS:
+        raise _unsupported("Pipeline", "the last step must be an estimator, not a transformer.")
+    return steps[:-1], steps[-1]
+
+
+def _check_family(name: str, family: str, is_clf: bool, model) -> None:
     if family in ("tree", "forest") and getattr(model, "n_outputs_", 1) != 1:
         raise UnsupportedModelError(f"{name} with n_outputs_={model.n_outputs_} (multi-output) is not supported.")
     if family == "linear" and not is_clf and np.ndim(model.coef_) != 1:
@@ -123,11 +158,38 @@ def inspect_model(model) -> ModelSpec:
             raise UnsupportedModelError(f"{name} with a 2-D target (multi-output regression) is not supported.")
     if family == "tree" and model.tree_.max_depth > 256:
         raise UnsupportedModelError(f"{name} has depth {model.tree_.max_depth}; sklearn2c limits trees to depth 256.")
+    if family == "boosting" and name.startswith("Hist"):
+        if getattr(model, "_preprocessor", None) is not None or bool(np.any(getattr(model, "is_categorical_", None))):
+            raise UnsupportedModelError(f"{name} with categorical features is not supported.")
+        if not is_clf and getattr(model, "loss", "squared_error") in ("poisson", "gamma"):
+            raise UnsupportedModelError(f"{name} with loss={model.loss!r} (log link) is not supported.")
+    if family == "boosting" and not name.startswith("Hist"):
+        init = model.init_
+        if not (isinstance(init, str) or type(init).__name__ in ("DummyClassifier", "DummyRegressor")):
+            raise UnsupportedModelError(f"{name} with a custom init estimator ({type(init).__name__}) is not supported.")
+    if family == "mlp":
+        if model.n_outputs_ != 1 and not (is_clf and model.out_activation_ == "softmax"):
+            raise UnsupportedModelError(f"{name} with {model.n_outputs_} outputs (multi-output or multi-label) "
+                                        "is not supported.")
+        if not is_clf and model.out_activation_ != "identity":
+            raise UnsupportedModelError(f"{name} with output activation {model.out_activation_!r} is not supported.")
 
-    classes = _int_labels(model) if is_clf else []
+
+def inspect_model(model) -> ModelSpec:
+    """Validate ``model`` and describe it, or raise a clear error."""
+    transformers, final = split_pipeline(model)
+    name = type(final).__name__
+    if name not in SUPPORTED_MODELS:
+        raise _unsupported(name)
+    check_is_fitted(final)
+    family, is_clf = SUPPORTED_MODELS[name]
+    n_features = int(final.n_features_in_)
+    _check_family(name, family, is_clf, final)
+    classes = _int_labels(final) if is_clf else []
     if is_clf and len(classes) < 2:
         raise UnsupportedModelError(f"{name} was fitted on a single class; nothing to predict.")
-    return ModelSpec(name=name, family=family, is_classifier=is_clf, n_features=n_features, classes=classes)
+    return ModelSpec(name=name, family=family, is_classifier=is_clf, n_features=n_features, classes=classes,
+                     transformers=[type(t).__name__ for t in transformers])
 
 
 # ---------------------------------------------------------------------------
@@ -135,12 +197,13 @@ def inspect_model(model) -> ModelSpec:
 # ---------------------------------------------------------------------------
 
 
-def float32_at_or_below(t: float) -> np.float32:
+def float32_at_or_below(t):
     """Largest float32 ``f`` with ``f <= t``: for float32 x, ``x <= f`` iff ``x <= t``."""
-    f = np.float32(t)
-    if float(f) > t:
-        f = np.nextafter(f, np.float32(-np.inf), dtype=np.float32)
-    return f
+    with np.errstate(over="ignore"):
+        f = np.asarray(t, dtype=np.float64).astype(np.float32)
+    over = f.astype(np.float64) > t
+    f = np.where(over, np.nextafter(f, np.float32(-np.inf), dtype=np.float32), f).astype(np.float32)
+    return f if f.ndim else f[()]
 
 
 def c_float(v) -> str:
@@ -162,193 +225,23 @@ def c_double(v) -> str:
     return s if any(ch in s for ch in ".e") else s + ".0"
 
 
-def _int_type(max_value: int) -> str:
-    return "int16_t" if max_value <= 32767 else "int32_t"
+def uint_type(max_value: int) -> str:
+    return "uint8_t" if max_value <= 0xFF else "uint16_t" if max_value <= 0xFFFF else "uint32_t"
 
 
-def _array(ctype: str, name: str, values: list[str], per_line: int = 8) -> str:
+def c_array(ctype: str, name: str, values: list[str], per_line: int = 8) -> str:
     rows = [", ".join(values[i : i + per_line]) for i in range(0, len(values), per_line)]
     body = ",\n    ".join(rows)
     return f"static const {ctype} {name}[{len(values)}] = {{\n    {body}\n}};\n"
 
 
-# ---------------------------------------------------------------------------
-# emitters
-# ---------------------------------------------------------------------------
-
 _PRELUDE = """\
 #include <stdint.h>
 
 #ifndef SKLEARN2C_REAL
-#define SKLEARN2C_REAL float /* accumulator/output type for regressors and linear models */
+#define SKLEARN2C_REAL float /* output type of regressors, accumulator of linear models */
 #endif
 """
-
-
-def _tree_classifier_value(tree, node: int) -> int:
-    return int(np.argmax(tree.value[node, 0]))
-
-
-def _emit_tree(spec: ModelSpec, model, p: str) -> str:
-    tree = model.tree_
-
-    def leaf(node: int) -> str:
-        if spec.is_classifier:
-            return str(_tree_classifier_value(tree, node))
-        return f"(SKLEARN2C_REAL){c_double(tree.value[node, 0, 0])}"
-
-    lines: list[str] = []
-
-    def walk(node: int, depth: int) -> None:
-        pad = "    " * depth
-        if tree.children_left[node] == -1:
-            lines.append(f"{pad}return {leaf(node)};")
-            return
-        thr = c_float(float32_at_or_below(tree.threshold[node]))
-        lines.append(f"{pad}if (x[{tree.feature[node]}] <= {thr}) {{")
-        walk(int(tree.children_left[node]), depth + 1)
-        lines.append(f"{pad}}} else {{")
-        walk(int(tree.children_right[node]), depth + 1)
-        lines.append(f"{pad}}}")
-
-    walk(0, 1)
-    body = "\n".join(lines)
-    if spec.is_classifier:
-        return f"int32_t {p}_predict_index(const float *x) {{\n{body}\n}}\n"
-    return f"SKLEARN2C_REAL {p}_predict(const float *x) {{\n{body}\n}}\n"
-
-
-def _emit_forest(spec: ModelSpec, model, p: str) -> str:
-    """Table-driven forest. Nodes are in sklearn's pre-order, so the left child
-    of an internal node is always ``node + 1``; ``NEXT`` holds the right child
-    for internal nodes and the leaf-table row for leaves (``FEATURE < 0``).
-    Identical leaf rows (e.g. pure leaves) are stored once."""
-    P = p.upper()
-    feats, thrs, nexts, roots = [], [], [], []
-    leaf_rows: dict[tuple, int] = {}
-    k = spec.n_classes
-    for est in model.estimators_:
-        t = est.tree_
-        base = len(feats)
-        roots.append(base)
-        if spec.is_classifier:
-            proba = t.value[:, 0, :k].copy()
-            norm = proba.sum(axis=1)[:, np.newaxis]
-            norm[norm == 0.0] = 1.0
-            proba /= norm
-        for node in range(t.node_count):
-            if t.children_left[node] == -1:
-                row = tuple(proba[node].tolist()) if spec.is_classifier else (float(t.value[node, 0, 0]),)
-                feats.append(-1)
-                thrs.append(0.0)
-                nexts.append(leaf_rows.setdefault(row, len(leaf_rows)))
-            else:
-                if t.children_left[node] != node + 1:  # pragma: no cover - sklearn invariant
-                    raise UnsupportedModelError("tree nodes are not in pre-order; cannot emit a compact forest")
-                feats.append(int(t.feature[node]))
-                thrs.append(float32_at_or_below(t.threshold[node]))
-                nexts.append(base + int(t.children_right[node]))
-
-    idx_t = _int_type(max(len(feats), len(leaf_rows)))
-    feat_t = "int8_t" if spec.n_features <= 127 else _int_type(spec.n_features)
-    leaf_vals = [v for row in leaf_rows for v in row]
-    out = [
-        f"#define {P}_N_TREES {len(roots)}  /* {len(feats)} nodes, {len(leaf_rows)} distinct leaves */\n",
-        _array(feat_t, f"{P}_FEATURE", [str(v) for v in feats], 16),
-        _array("float", f"{P}_THRESHOLD", [c_float(v) for v in thrs]),
-        _array(idx_t, f"{P}_NEXT", [str(v) for v in nexts], 16),
-        _array(idx_t, f"{P}_ROOT", [str(v) for v in roots], 16),
-    ]
-    walk = f"""        int32_t node = {P}_ROOT[t];
-        while ({P}_FEATURE[node] >= 0)
-            node = (x[{P}_FEATURE[node]] <= {P}_THRESHOLD[node]) ? node + 1 : {P}_NEXT[node];
-"""
-    if spec.is_classifier:
-        out.append(_array("double", f"{P}_LEAF_PROBA", [c_double(v) for v in leaf_vals], 4))
-        out.append(f"""
-/* Mirrors RandomForestClassifier.predict: sum per-tree class probabilities in
- * tree order (double), divide by the number of trees, take the first argmax. */
-int32_t {p}_predict_index(const float *x) {{
-    double acc[{P}_N_CLASSES] = {{0}};
-    for (int32_t t = 0; t < {P}_N_TREES; t++) {{
-{walk}        const double *proba = &{P}_LEAF_PROBA[{P}_NEXT[node] * {P}_N_CLASSES];
-        for (int32_t c = 0; c < {P}_N_CLASSES; c++) acc[c] += proba[c];
-    }}
-    int32_t best = 0;
-    double best_v = acc[0] / {P}_N_TREES;
-    for (int32_t c = 1; c < {P}_N_CLASSES; c++) {{
-        double v = acc[c] / {P}_N_TREES;
-        if (v > best_v) {{ best_v = v; best = c; }}
-    }}
-    return best;
-}}
-""")
-    else:
-        out.append(_array("SKLEARN2C_REAL", f"{P}_LEAF_VALUE", [c_double(v) for v in leaf_vals], 4))
-        out.append(f"""
-/* Mirrors RandomForestRegressor.predict: mean of the per-tree leaf values. */
-SKLEARN2C_REAL {p}_predict(const float *x) {{
-    SKLEARN2C_REAL acc = 0;
-    for (int32_t t = 0; t < {P}_N_TREES; t++) {{
-{walk}        acc += {P}_LEAF_VALUE[{P}_NEXT[node]];
-    }}
-    return acc / {P}_N_TREES;
-}}
-""")
-    return "".join(out)
-
-
-def _emit_linear(spec: ModelSpec, model, p: str) -> str:
-    P = p.upper()
-    coef = np.atleast_2d(np.asarray(model.coef_, dtype=np.float64))
-    intercept = np.atleast_1d(np.asarray(model.intercept_, dtype=np.float64))
-    if intercept.size == 1 and coef.shape[0] > 1:
-        intercept = np.repeat(intercept, coef.shape[0])
-    n_rows = coef.shape[0]
-    out = [
-        f"#define {P}_N_SCORES {n_rows}\n",
-        _array("SKLEARN2C_REAL", f"{P}_INTERCEPT", [c_double(v) for v in intercept], 4),
-        _array("SKLEARN2C_REAL", f"{P}_COEF", [c_double(v) for v in coef.ravel()], 4),
-        f"""
-/* scores[r] = intercept[r] + sum_i coef[r][i] * x[i]  (sklearn's decision_function) */
-void {p}_decision_function(const float *x, SKLEARN2C_REAL *scores) {{
-    for (int32_t r = 0; r < {P}_N_SCORES; r++) {{
-        SKLEARN2C_REAL z = {P}_INTERCEPT[r];
-        for (int32_t i = 0; i < {P}_N_FEATURES; i++) z += {P}_COEF[r * {P}_N_FEATURES + i] * (SKLEARN2C_REAL)x[i];
-        scores[r] = z;
-    }}
-}}
-""",
-    ]
-    if not spec.is_classifier:
-        out.append(f"""
-SKLEARN2C_REAL {p}_predict(const float *x) {{
-    SKLEARN2C_REAL z;
-    {p}_decision_function(x, &z);
-    return z;
-}}
-""")
-    elif n_rows == 1:
-        out.append(f"""
-/* binary: class 1 when the decision function is strictly positive */
-int32_t {p}_predict_index(const float *x) {{
-    SKLEARN2C_REAL z;
-    {p}_decision_function(x, &z);
-    return z > 0 ? 1 : 0;
-}}
-""")
-    else:
-        out.append(f"""
-/* multiclass: first argmax of the decision function */
-int32_t {p}_predict_index(const float *x) {{
-    SKLEARN2C_REAL s[{P}_N_SCORES];
-    {p}_decision_function(x, s);
-    int32_t best = 0;
-    for (int32_t r = 1; r < {P}_N_SCORES; r++) if (s[r] > s[best]) best = r;
-    return best;
-}}
-""")
-    return "".join(out)
 
 
 def _emit_main(spec: ModelSpec, p: str) -> str:
@@ -374,37 +267,116 @@ int main(int argc, char **argv) {{
 """
 
 
-def transpile(model, prefix: str = "model", with_main: bool = False) -> str:
+class Preprocess:
+    """The fitted scalers in front of the estimator, as one per-feature monotone map."""
+
+    def __init__(self, transformers, n_features: int):
+        self.transformers = transformers
+        self.n_features = n_features
+
+    def __bool__(self) -> bool:
+        return bool(self.transformers)
+
+    def transform(self, X):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            for tr in self.transformers:
+                X = tr.transform(X)
+        return X
+
+    def affine(self):
+        """``(a, c)`` with ``transform(x) = a * x + c`` per feature, in float64."""
+        for tr in self.transformers:
+            if getattr(tr, "clip", False):
+                raise UnsupportedModelError(
+                    "MinMaxScaler(clip=True) is not affine; it is supported in front of tree models only.")
+        zero = np.asarray(self.transform(np.zeros((1, self.n_features))), dtype=np.float64)[0]
+        one = np.asarray(self.transform(np.ones((1, self.n_features))), dtype=np.float64)[0]
+        return one - zero, zero
+
+
+def transpile(model, prefix: str = "model", with_main: bool = False, *, quantize: str | None = None,
+              calibration=None) -> str:
     """Return C99 source implementing ``model.predict`` for one sample.
+
+    ``quantize`` is ``None`` (float inputs, parity with scikit-learn), ``"int16"`` or
+    ``"int8"`` (integer features and parameters; needs ``calibration``, an array of
+    representative inputs, and trades accuracy for size and speed).
 
     Raises :class:`UnsupportedModelError` or :class:`UnsupportedLabelError`
     instead of emitting code that would disagree with scikit-learn.
     """
+    from . import __version__, _dense, _quant, _trees
+
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", prefix):
         raise ValueError(f"prefix {prefix!r} is not a valid C identifier")
+    if quantize is not None and quantize not in QUANTIZE_BITS:
+        raise ValueError(f"quantize must be None, 'int16' or 'int8', got {quantize!r}")
     spec = inspect_model(model)
+    transformers, final = split_pipeline(model)
+    pre = Preprocess(transformers, spec.n_features)
+    quant = None
+    if quantize is not None:
+        if calibration is None:
+            raise ValueError("quantize needs calibration data: transpile(model, quantize='int16', calibration=X_train)")
+        quant = _quant.Quantizer(calibration, QUANTIZE_BITS[quantize], spec.n_features)
     p, P = prefix, prefix.upper()
-    from . import __version__
 
     kind = f"{spec.n_classes}-class classifier" if spec.is_classifier else "regressor"
+    mode = "float inputs" if quant is None else f"{quantize} fixed point"
+    what = (f"{p}_predict(x) returns what {spec.name}.predict() returns for x." if quant is None else
+            f"{p}_predict(x) approximates {spec.name}.predict(); measure the loss on your data.")
     head = [
-        f"/* Generated by sklearn2c {__version__} from {spec.name} ({kind}, {spec.n_features} features).\n"
-        f" * {p}_predict(x) returns what {spec.name}.predict() returns for x. Do not edit. */\n",
+        f"/* Generated by sklearn2c {__version__} from {spec.description}\n"
+        f" * ({kind}, {spec.n_features} features, {mode}).\n"
+        f" * {what} Do not edit. */\n",
         _PRELUDE,
         f"\n#define {P}_N_FEATURES {spec.n_features}\n",
     ]
     if spec.is_classifier:
         head.append(f"#define {P}_N_CLASSES {spec.n_classes}\n")
-        head.append(_array("int32_t", f"{P}_CLASSES", [str(c) for c in spec.classes], 16))
+        head.append(c_array("int32_t", f"{P}_CLASSES", [str(c) for c in spec.classes], 16))
     head.append("\n")
+    if quant is not None:
+        head.append(quant.emit(p))
 
-    emit = {"tree": _emit_tree, "forest": _emit_forest, "linear": _emit_linear}[spec.family]
-    body = emit(spec, model, p)
+    if spec.family in ("tree", "forest", "boosting"):
+        body = _trees.emit(spec, final, p, pre, quant)
+    else:
+        body = _dense.emit(spec, final, p, pre, quant)
+
+    q = "_q" if quant is not None else ""
+    arg = "const float *x" if quant is None else f"const {quant.ctype} *xq"
     if spec.is_classifier:
+        # one inlined core shared by both entry points, so neither pays for a call
+        sig = f"int32_t {p}_predict_index{q}({arg})"
+        if sig not in body:  # pragma: no cover - emitter invariant
+            raise AssertionError("emitter did not define predict_index")
+        body = body.replace(sig, f"static inline int32_t {p}_index{q}({arg})")
+        v = "x" if quant is None else "xq"
+        identity = spec.classes == list(range(spec.n_classes))
+        label = f"{p}_index{q}({v})" if identity else f"{P}_CLASSES[{p}_index{q}({v})]"
+        exact = f", exactly what {spec.name}.predict() returns" if quant is None else ""
+        note = " (the labels are 0..n-1, so label == index)" if identity else ""
         body += f"""
-/* label = classes_[index], exactly what {spec.name}.predict() returns */
-int32_t {p}_predict(const float *x) {{
-    return {P}_CLASSES[{p}_predict_index(x)];
+/* index into {P}_CLASSES */
+int32_t {p}_predict_index{q}({arg}) {{
+    return {p}_index{q}({v});
+}}
+
+/* label = classes_[index]{exact}{note} */
+int32_t {p}_predict{q}({arg}) {{
+    return {label};
+}}
+"""
+    if quant is not None:
+        ret = "int32_t" if spec.is_classifier else "SKLEARN2C_REAL"
+        body += f"""
+/* float front end: quantize, then predict */
+{ret} {p}_predict(const float *x) {{
+    {quant.ctype} xq[{P}_N_FEATURES];
+    {p}_quantize(x, xq);
+    return {p}_predict_q(xq);
 }}
 """
     src = "".join(head) + body
