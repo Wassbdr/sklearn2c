@@ -56,10 +56,10 @@ def _run(cmd, **kw):
     return proc.stdout + proc.stderr  # QEMU writes semihosting output to stderr
 
 
-def build(work: Path, core: str, sources: list[Path], include_dirs: list[Path] = ()) -> Path:
+def build(work: Path, core: str, sources: list[Path], include_dirs: list[Path] = (), extra_flags=()) -> Path:
     """Compile `sources` (C or C++) plus the harness into work/<core>.elf."""
     flags = CORES[core]["flags"] + [OPT, "-ffunction-sections", "-fdata-sections", f"-I{work}"]
-    flags += [f"-I{d}" for d in include_dirs]
+    flags += [f"-I{d}" for d in include_dirs] + list(extra_flags)
     objs = []
     for src in [HERE / "startup.c", HERE / "bench_main.c", *sources]:
         obj = work / f"{core}_{src.stem}.o"
@@ -104,8 +104,9 @@ def run(elf: Path, core: str, timeout: int = 600) -> dict:
     return {"insn_total": vals["T"] * INSN_PER_TICK, "stack": vals["S"], "pred": np.array(vals["P"], dtype=np.uint32)}
 
 
-def measure(work: Path, core: str, sources: list[Path], include_dirs, n: int, reps: int, baseline: dict) -> dict:
-    elf = build(work, core, sources, include_dirs)
+def measure(work: Path, core: str, sources: list[Path], include_dirs, n: int, reps: int, baseline: dict,
+            extra_flags=()) -> dict:
+    elf = build(work, core, sources, include_dirs, extra_flags)
     s, r = size(elf), run(elf, core)
     return {
         "flash": s["flash"] - baseline["flash"],

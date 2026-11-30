@@ -14,6 +14,8 @@ from .native import compile_shared
 # where S = |b| + sum_i |w_i x_i| for linear models (S = |sk| otherwise).
 # Covers float32 accumulation for up to ~80 features; classification is exact.
 REG_RTOL = 1e-5
+# Multilayer perceptrons run every layer in float32, so their regressors get a wider bound.
+MLP_RTOL = 1e-4
 
 
 @dataclass
@@ -129,6 +131,15 @@ def _linear_scale(model, X):
     return (np.abs(X.astype(np.float64)) @ np.abs(coef).T + np.abs(b)).max(axis=1)
 
 
+def regression_tolerance(model, X, expected) -> np.ndarray:
+    """Largest published absolute error per row for a regressor in float mode."""
+    spec = inspect_model(model)
+    scale = np.maximum(1.0, np.abs(np.asarray(expected, dtype=np.float64).ravel()))
+    if spec.family == "linear":
+        scale = np.maximum(scale, _linear_scale(model, np.asarray(X, dtype=np.float32)))
+    return (MLP_RTOL if spec.family == "mlp" else REG_RTOL) * scale
+
+
 def verify_predictions(model, c_source: str | None = None, X=None, *, prefix: str = "model",
                        cc: str | None = None, cflags: tuple[str, ...] = ("-O2",), seed: int = 0,
                        compiled=None, quantize: str | None = None, calibration=None) -> ParityReport:
@@ -157,11 +168,9 @@ def verify_predictions(model, c_source: str | None = None, X=None, *, prefix: st
 
     expected = np.asarray(expected, dtype=np.float64).ravel()
     err = np.abs(got - expected)
-    scale = np.maximum(1.0, np.abs(expected))
-    if spec.family == "linear":
-        scale = np.maximum(scale, _linear_scale(model, X))
-    bad = np.flatnonzero(err > REG_RTOL * scale)
+    bad = np.flatnonzero(err > regression_tolerance(model, X, expected))
+    rtol = MLP_RTOL if spec.family == "mlp" else REG_RTOL
     return ParityReport(spec.description, False, len(X), int(bad.size), float(err.max(initial=0.0)),
                         exact=quantize is None,
-                        tolerance=f"|err| <= {REG_RTOL:g} * max(1, |y|, sum|w*x|)",
+                        tolerance=f"|err| <= {rtol:g} * max(1, |y|, sum|w*x|)",
                         mismatches=[(int(i), float(expected[i]), float(got[i])) for i in bad[:10]])
