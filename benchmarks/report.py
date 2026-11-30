@@ -91,6 +91,8 @@ def render(data) -> tuple[str, dict]:
         if tool in OURS and (bad or same != len(rs)):
             verdict["parity_ok"] = False
         w(f"| {tool} | {len(rs)} | {bad} | {mism:,} / {n:,} | {same} / {len(rs)} |")
+        verdict.setdefault("parity", {})[tool] = {"models": len(rs), "models_with_mismatch": bad,
+                                                  "mismatches": mism, "inputs": n}
     w("")
     worst = defaultdict(list)
     for r in ok:
@@ -124,13 +126,15 @@ def render(data) -> tuple[str, dict]:
     # ---- head to head ------------------------------------------------------
     w("## Head to head\n")
     w("Per (dataset, model, seed, core) where the reference converted the model: runs in which sklearn2c "
-      "is strictly smaller, as wins / runs.\n")
+      "is strictly smaller, as wins / runs. The last row keeps only the runs where the reference returned "
+      "the scikit-learn output on every checked input.\n")
     losses = defaultdict(list)
     for ours in OURS:
         w(f"**{ours}**\n")
         w("| reference | flash | RAM | instructions |")
         w("|---|---:|---:|---:|")
         total = defaultdict(lambda: [0, 0])
+        exact = defaultdict(lambda: [0, 0])
         for ref in REFS:
             line = []
             for k, _ in METRICS:
@@ -143,6 +147,9 @@ def render(data) -> tuple[str, dict]:
                         a, b = cell(base, core, k), cell(tools[ref], core, k)
                         n += 1
                         wins += a < b
+                        if not tools[ref]["parity"]["mismatches"]:
+                            exact[k][0] += a < b
+                            exact[k][1] += 1
                         if a >= b:
                             losses[(ours, ref, k, core, m)].append((a, b, d, s))
                 total[k][0] += wins
@@ -150,8 +157,11 @@ def render(data) -> tuple[str, dict]:
                 line.append(f"{wins} / {n}")
             w(f"| {ref} | " + " | ".join(line) + " |")
         w("| all | " + " | ".join(f"{total[k][0]} / {total[k][1]}" for k, _ in METRICS) + " |")
+        w("| all, reference agrees with scikit-learn | " +
+          " | ".join(f"{exact[k][0]} / {exact[k][1]}" for k, _ in METRICS) + " |")
         w("")
         verdict[ours] = {k: total[k] for k, _ in METRICS}
+        verdict[ours + ", exact references"] = {k: exact[k] for k, _ in METRICS}
     if losses:
         w("Runs that sklearn2c does not win (median sklearn2c vs reference over those runs):\n")
         w("| build | reference | metric | core | model | runs | sklearn2c | reference |")
@@ -202,15 +212,31 @@ def render(data) -> tuple[str, dict]:
     return "\n".join(L), verdict
 
 
+def print_summary(verdict):
+    print(f"\n{'tool':18s} {'models':>7s} {'inputs checked':>15s} {'differ from scikit-learn':>25s}")
+    for tool, p in verdict["parity"].items():
+        print(f"{tool:18s} {p['models']:7d} {p['inputs']:15,d} {p['mismatches']:25,d}")
+    print("\nruns where sklearn2c is strictly smaller than the reference (3 Cortex-M cores):")
+    for key in ["sklearn2c", "sklearn2c, exact references"]:
+        t = verdict[key]
+        label = "all references" if key == "sklearn2c" else "references that match scikit-learn"
+        print(f"  {label:36s} " + "   ".join(f"{name} {t[k][0]}/{t[k][1]}" for k, name in METRICS))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--quick", action="store_true", help="render compare_quick.json")
+    ap.add_argument("--summary", action="store_true", help="print a short text summary instead of JSON")
     args = ap.parse_args()
     stem = "compare_quick" if args.quick else "compare"
     text, verdict = render(json.loads((OUT / f"{stem}.json").read_text()))
     (OUT / f"{stem}.md").write_text(text)
+    (OUT / f"{stem}_summary.json").write_text(json.dumps(verdict, indent=1) + "\n")
     print(f"wrote {OUT / (stem + '.md')}")
-    print(json.dumps(verdict))
+    if args.summary:
+        print_summary(verdict)
+    else:
+        print(json.dumps(verdict))
 
 
 if __name__ == "__main__":

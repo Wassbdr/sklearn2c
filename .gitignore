@@ -45,3 +45,8 @@ showcase/work/
 benchmarks/results/parity_quick.*
 benchmarks/results/compare_quick.*
 tmp/
+examples/firmware/firmware.elf
+examples/firmware/model.c
+examples/firmware/rows.h
+examples/firmware/expected.txt
+examples/firmware/got.txt

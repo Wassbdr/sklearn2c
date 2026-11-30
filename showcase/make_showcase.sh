@@ -4,15 +4,16 @@
 # Requirements:
 #   python3 >= 3.9 with venv, gcc + binutils (size)
 #   arm-none-eabi-gcc + libnewlib-arm-none-eabi   (Cortex-M4 sizes; apt install gcc-arm-none-eabi libnewlib-arm-none-eabi)
+#   qemu-system-arm, make                         (firmware runs, instruction counts)
 #   vhs >= 0.10 (charmbracelet) + ttyd + ffmpeg  (terminal demo -> gif/mp4)
 #
-# Outputs: benchmarks/results/parity.{md,json}, showcase/results/*.txt,
+# Outputs: benchmarks/results/{parity,compare}.{md,json}, showcase/results/*.txt,
 #          showcase/demo.gif, showcase/demo.mp4, showcase/poster.png, showcase/showcase.json
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
 
-for tool in python3 gcc size arm-none-eabi-gcc vhs ttyd ffmpeg ffprobe; do
+for tool in python3 gcc size make arm-none-eabi-gcc qemu-system-arm vhs ttyd ffmpeg ffprobe; do
   command -v "$tool" >/dev/null || { echo "missing required tool: $tool" >&2; exit 1; }
 done
 
@@ -20,7 +21,7 @@ if [ ! -x .venv/bin/python ]; then python3 -m venv .venv; fi
 # shellcheck disable=SC1091
 source .venv/bin/activate
 python -m pip install -q --upgrade pip
-python -m pip install -q ".[test,showcase]"
+python -m pip install -q ".[test,showcase,bench]"
 
 mkdir -p showcase/results showcase/work
 rm -rf showcase/work/*
@@ -30,6 +31,10 @@ python -m pytest -q -p no:cacheprovider | tee showcase/results/pytest.txt
 
 echo "== parity table"
 python benchmarks/parity_table.py
+
+echo "== comparison with m2cgen, emlearn, micromlgen, TL2cgen on Cortex-M0+/M4F/M7 (about 16 min)"
+python benchmarks/compare.py
+python benchmarks/report.py --summary
 
 echo "== Cortex-M4 firmware builds"
 (

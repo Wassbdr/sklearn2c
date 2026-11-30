@@ -1,9 +1,9 @@
 {
   "slug": "sklearn2c",
   "title": "sklearn2c",
-  "tagline": "Transpile fitted scikit-learn models to dependency-free C for microcontrollers, verified sample by sample against the compiled code.",
-  "problem": "scikit-learn does not run on microcontrollers, and runtimes such as TFLite Micro or ONNX add flash, RAM and a toolchain. Hand-porting a model to C is error-prone: the original transpiler returned class indices instead of labels and its 'verification' never executed the C.",
-  "approach": "sklearn2c reads the fitted parameters (tree nodes, forest tables, coefficients) and emits C99 with them as const data and a single predict(const float *x). Leaves map through classes_, tree thresholds are emitted as the largest float32 <= the float64 threshold so routing is bit-identical to sklearn, and verify_predictions compiles the C with gcc, calls it through ctypes and compares every sample, including inputs exactly on each split.",
+  "tagline": "Transpile fitted scikit-learn models to plain C99 for microcontrollers, with the same predictions as scikit-learn, checked against the compiled code and measured against four other tools.",
+  "problem": "scikit-learn does not run on a microcontroller, and existing transpilers either cover few model types, return labels that differ from predict() on forests with mixed leaves, or spend flash and stack on double arithmetic that a Cortex-M0+ has to emulate.",
+  "approach": "sklearn2c reads the fitted parameters and emits one C99 file with const tables and predict(const float *x). Tree splits are the largest float32 at or below the float64 threshold, compared as integer bit patterns, so every input takes the scikit-learn branch without an FPU. Forest classifiers vote in integers and fall back to emulated binary64 only inside the rounding margin. Scalers in a Pipeline are folded into split values and first-layer weights. Each result is checked by compiling the C, on the host through ctypes and on Cortex-M firmware in QEMU.",
   "stack": [
     "Python",
     "scikit-learn",
@@ -11,6 +11,7 @@
     "C99",
     "gcc",
     "arm-none-eabi-gcc",
+    "QEMU",
     "ctypes",
     "pytest",
     "GitHub Actions"
@@ -20,69 +21,77 @@
     "mp4": "showcase/demo.mp4",
     "poster": "showcase/poster.png",
     "kind": "live",
-    "caption": "Live terminal run: train a fault classifier with labels 10/20/30, export it to C, compile it with gcc, check parity on held-out data, print the parity table for every supported model, then show the clear error raised for string labels."
+    "caption": "Live terminal run: train a fault classifier with labels 10/20/30, export it to C and check it against scikit-learn, export it again in int8, run a wine forest as bare-metal Cortex-M0+ firmware in QEMU, then print the comparison with m2cgen, emlearn, micromlgen and TL2cgen."
   },
   "reproduce": [
-    "pip install .",
+    "pip install '.[test,bench]'",
     "python -m pytest",
+    "python benchmarks/compare.py && python benchmarks/report.py --summary",
     "bash showcase/make_showcase.sh"
   ],
   "results": [
     {
-      "label": "Compiled-C vs sklearn.predict mismatches, 15 estimator types",
-      "value": "0 / 32,062 samples",
-      "command": "python benchmarks/parity_table.py",
-      "setup": "synthetic make_classification/make_regression, seed 0; held-out + random + split-boundary probes; gcc -O2 -shared via ctypes; x86 VM, not a microcontroller: Intel(R) Xeon(R) Processor"
+      "label": "Compiled-C outputs that differ from scikit-learn predict(), 153 models",
+      "value": "0 / 279,773 inputs",
+      "command": "python benchmarks/compare.py && python benchmarks/report.py --summary",
+      "setup": "scikit-learn datasets iris, wine, breast_cancer, digits, diabetes; seeds 0, 1, 2; same fitted estimator for every tool; test rows + 1000 random rows + inputs on, below and above every split value; labels exact, regression within 1e-5 relative (1e-4 for MLP regressors)"
     },
     {
-      "label": "DecisionTreeClassifier (max_depth=8) latency per sample",
-      "value": "2.9 ns",
-      "command": "python benchmarks/parity_table.py",
-      "setup": "synthetic make_classification/make_regression, seed 0; gcc -O2; x86 VM, not a microcontroller: Intel(R) Xeon(R) Processor"
+      "label": "Same check for the reference tools (inputs that differ / checked)",
+      "value": "m2cgen 2 / 158,826, emlearn 9,175 / 141,465, micromlgen 7,347 / 97,440, tl2cgen 2 / 184,342",
+      "command": "python benchmarks/compare.py && python benchmarks/report.py --summary",
+      "setup": "scikit-learn datasets iris, wine, breast_cancer, digits, diabetes; seeds 0, 1, 2; same fitted estimator for every tool; m2cgen 0.10.0, emlearn 0.23.2, micromlgen 1.1.28, tl2cgen 1.0.0, default options"
     },
     {
-      "label": "RandomForestClassifier (50 trees, max_depth=8) latency per sample",
-      "value": "1.92 us",
-      "command": "python benchmarks/parity_table.py",
-      "setup": "synthetic make_classification/make_regression, seed 0; gcc -O2; x86 VM, not a microcontroller: Intel(R) Xeon(R) Processor"
+      "label": "Runs with less flash than the reference",
+      "value": "749 / 837",
+      "command": "python benchmarks/compare.py && python benchmarks/report.py --summary",
+      "setup": "scikit-learn datasets iris, wine, breast_cancer, digits, diabetes; seeds 0, 1, 2; same fitted estimator for every tool; one run per (dataset, model, seed, core, reference); arm-none-eabi-gcc 10.3.1 -Os, linked firmware minus an empty firmware; Cortex-M0+, M4F, M7"
     },
     {
-      "label": "Cortex-M4F flash, DecisionTreeClassifier (max_depth=8)",
-      "value": "1,652 B",
-      "command": "python benchmarks/parity_table.py",
-      "setup": "synthetic make_classification/make_regression, seed 0; arm-none-eabi-gcc 10.3.1 -Os -mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16; object size, compiled not run"
+      "label": "Runs with less RAM (static + peak stack) than the reference",
+      "value": "716 / 837",
+      "command": "python benchmarks/compare.py && python benchmarks/report.py --summary",
+      "setup": "scikit-learn datasets iris, wine, breast_cancer, digits, diabetes; seeds 0, 1, 2; same fitted estimator for every tool; arm-none-eabi-gcc 10.3.1 -Os, linked firmware minus an empty firmware; Cortex-M0+, M4F, M7; stack painted and read back in QEMU"
     },
     {
-      "label": "Cortex-M4F flash, RandomForestClassifier (50 trees, max_depth=8)",
-      "value": "80.4 KiB",
-      "command": "python benchmarks/parity_table.py",
-      "setup": "synthetic make_classification/make_regression, seed 0; arm-none-eabi-gcc 10.3.1 -Os -mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16; object size, compiled not run"
+      "label": "Runs with fewer instructions per prediction than the reference",
+      "value": "761 / 837",
+      "command": "python benchmarks/compare.py && python benchmarks/report.py --summary",
+      "setup": "scikit-learn datasets iris, wine, breast_cancer, digits, diabetes; seeds 0, 1, 2; same fitted estimator for every tool; QEMU 6.2.0 mps2 boards, -icount shift=0: executed instructions, not cycle-accurate"
     },
     {
-      "label": "Bare-metal firmware with the 20-tree fault forest (flash / RAM)",
-      "value": "4,276 B / 132 B",
-      "command": "examples/arm_cortex_m/build.sh fault_forest.c",
-      "setup": "examples/train_fault_classifier.py --model forest (seed 0); arm-none-eabi-gcc -Os, linked, not run"
+      "label": "Same three counts against references that return the scikit-learn output on every input",
+      "value": "flash 618 / 624 ; RAM 597 / 624 ; instructions 600 / 624",
+      "command": "python benchmarks/compare.py && python benchmarks/report.py --summary",
+      "setup": "scikit-learn datasets iris, wine, breast_cancer, digits, diabetes; seeds 0, 1, 2; same fitted estimator for every tool; arm-none-eabi-gcc 10.3.1 -Os, linked firmware minus an empty firmware; Cortex-M0+, M4F, M7; QEMU 6.2.0 mps2 boards, -icount shift=0: executed instructions, not cycle-accurate"
     },
     {
-      "label": "Linear classifier near its decision boundary: C labels that differ from the exact sign of z beyond the published rounding bound",
-      "value": "C float: 0/2100, C double: 0/2100",
-      "command": "python benchmarks/parity_table.py",
-      "setup": "binary LogisticRegression, inputs at relative distance 0..1e-4 from z=0 (seed 0), exact rational reference; total flips {'sklearn.predict': 0, 'C float': 123, 'C double': 0}; gcc 11.4.0 (-O2 for latency, -Os for size); x86 VM, not a microcontroller: Intel(R) Xeon(R) Processor"
+      "label": "RandomForestClassifier (10 trees) on Cortex-M0+, median flash / RAM / instructions",
+      "value": "3,376 / 32 / 441 (emlearn 4,774 / 92 / 3,274, m2cgen 10,512 / 1,224 / 11,321)",
+      "command": "python benchmarks/compare.py && python benchmarks/report.py --summary",
+      "setup": "scikit-learn datasets iris, wine, breast_cancer, digits, diabetes; seeds 0, 1, 2; same fitted estimator for every tool; arm-none-eabi-gcc 10.3.1 -Os, linked firmware minus an empty firmware; Cortex-M0+, M4F, M7; QEMU 6.2.0 mps2 boards, -icount shift=0: executed instructions, not cycle-accurate; Cortex-M0+ binary on the mps2-an385 board"
+    },
+    {
+      "label": "Fixed-point score loss against float, per (dataset, model), mean over seeds",
+      "value": "int16: mean -0.0003, worst +0.0015; int8: mean +0.0014, worst +0.0443",
+      "command": "python benchmarks/compare.py && python benchmarks/report.py --summary",
+      "setup": "scikit-learn datasets iris, wine, breast_cancer, digits, diabetes; seeds 0, 1, 2; same fitted estimator for every tool; test accuracy (R^2 for diabetes); calibrated on the training split"
     },
     {
       "label": "Test suite (pytest, compiles every model with gcc)",
-      "value": "80 passed in 3.90s",
+      "value": "192 passed in 27.05s",
       "command": "python -m pytest",
-      "setup": "python 3.10.12, scikit-learn 1.7.2, numpy 2.2.6, sklearn2c 0.2.0; x86 VM, not a microcontroller: Intel(R) Xeon(R) Processor"
+      "setup": "python 3.10.12, scikit-learn 1.7.2, x86_64, gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0"
     }
   ],
   "limits": [
+    "Not smaller than every reference in every run: emlearn and micromlgen emit less code for forests with mixed leaves because they take a majority vote, which does not reproduce predict(); on Cortex-M4F and M7 emlearn forests use less stack; m2cgen linear models take fewer instructions on Cortex-M7.",
+    "Instruction counts come from QEMU and are not cycle counts; no measurement on hardware. The Cortex-M0+ binary runs on a Cortex-M3 board model because QEMU has no Cortex-M0+ board.",
+    "Fixed-point output is not label-exact, and its float-to-integer front end makes it slower than float for tree models on Cortex-M0+.",
     "Integer class labels only (int32); string labels must be encoded with LabelEncoder first.",
-    "Linear models accumulate in float by default: inputs within the rounding bound of the decision boundary (|z| <= ~6e-7 of sum|w*x| for 8 features) can flip label. -DSKLEARN2C_REAL=double shrinks the band to ~1e-15; neither is bit-identical to sklearn there, whose own result depends on its dtype and BLAS order.",
-    "Forest classifiers accumulate probabilities in double to match sklearn exactly; this is software-emulated on Cortex-M4F.",
-    "No Pipeline / preprocessing export, no NaN (missing value) routing, no gradient boosting, SVM kernels or MLPs.",
-    "Latency measured on an x86 VM, not on a microcontroller; ARM builds are compiled and linked, not run."
+    "No NaN (missing value) routing, no categorical splits, no kernel SVM, KNN or predict_proba output; pipelines accept StandardScaler and MinMaxScaler steps only.",
+    "Linear classifiers accumulate in float32: inputs within the rounding bound of the decision boundary can flip label."
   ],
   "role": "Started as a team project. I now develop and maintain it alone.",
   "repo": "https://github.com/Wassbdr/sklearn2c"

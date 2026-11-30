@@ -5,7 +5,7 @@
     "hardware": "x86 VM, not a microcontroller: Intel(R) Xeon(R) Processor",
     "compiler": "gcc 11.4.0 (-O2 for latency, -Os for size)",
     "arm_compiler": "arm-none-eabi-gcc 10.3.1 -Os -mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16",
-    "versions": "python 3.10.12, scikit-learn 1.7.2, numpy 2.2.6, sklearn2c 0.2.0",
+    "versions": "python 3.10.12, scikit-learn 1.7.2, numpy 2.2.6, sklearn2c 0.3.0",
     "regression_tolerance": "|C - sklearn| <= 1e-5 * max(1, |y|, sum|w*x|)",
     "latency": "best of 7 passes over the 500 test rows, per sample, single thread"
   },
@@ -17,12 +17,12 @@
       "n_samples": 1176,
       "n_mismatches": 0,
       "max_abs_error": null,
-      "x86_64_object_bytes": 1917,
-      "latency_ns": 2.888,
-      "c_lines": 374,
-      "cortex_m4_flash_bytes": 1652,
+      "x86_64_object_bytes": 1188,
+      "latency_ns": 3.08,
+      "c_lines": 400,
+      "cortex_m4_flash_bytes": 1192,
       "cortex_m4_static_ram_bytes": 0,
-      "cortex_m4_stack_bytes": 8
+      "cortex_m4_stack_bytes": 24
     },
     {
       "model": "ExtraTreeClassifier",
@@ -31,12 +31,12 @@
       "n_samples": 1078,
       "n_mismatches": 0,
       "max_abs_error": null,
-      "x86_64_object_bytes": 872,
-      "latency_ns": 2.379,
-      "c_lines": 178,
-      "cortex_m4_flash_bytes": 732,
+      "x86_64_object_bytes": 588,
+      "latency_ns": 2.509,
+      "c_lines": 204,
+      "cortex_m4_flash_bytes": 496,
       "cortex_m4_static_ram_bytes": 0,
-      "cortex_m4_stack_bytes": 8
+      "cortex_m4_stack_bytes": 20
     },
     {
       "model": "RandomForestClassifier",
@@ -45,12 +45,12 @@
       "n_samples": 5000,
       "n_mismatches": 0,
       "max_abs_error": null,
-      "x86_64_object_bytes": 82443,
-      "latency_ns": 1916.527,
-      "c_lines": 2900,
-      "cortex_m4_flash_bytes": 82320,
+      "x86_64_object_bytes": 87885,
+      "latency_ns": 740.609,
+      "c_lines": 19433,
+      "cortex_m4_flash_bytes": 90468,
       "cortex_m4_static_ram_bytes": 0,
-      "cortex_m4_stack_bytes": 72
+      "cortex_m4_stack_bytes": 824
     },
     {
       "model": "ExtraTreesClassifier",
@@ -59,12 +59,12 @@
       "n_samples": 5000,
       "n_mismatches": 0,
       "max_abs_error": null,
-      "x86_64_object_bytes": 78555,
-      "latency_ns": 1833.904,
-      "c_lines": 2743,
-      "cortex_m4_flash_bytes": 78452,
+      "x86_64_object_bytes": 87268,
+      "latency_ns": 715.967,
+      "c_lines": 17381,
+      "cortex_m4_flash_bytes": 88944,
       "cortex_m4_static_ram_bytes": 0,
-      "cortex_m4_stack_bytes": 72
+      "cortex_m4_stack_bytes": 792
     },
     {
       "model": "LogisticRegression",
@@ -73,12 +73,12 @@
       "n_samples": 1000,
       "n_mismatches": 0,
       "max_abs_error": null,
-      "x86_64_object_bytes": 449,
-      "latency_ns": 14.212,
-      "c_lines": 49,
-      "cortex_m4_flash_bytes": 264,
+      "x86_64_object_bytes": 827,
+      "latency_ns": 7.058,
+      "c_lines": 70,
+      "cortex_m4_flash_bytes": 520,
       "cortex_m4_static_ram_bytes": 0,
-      "cortex_m4_stack_bytes": 52
+      "cortex_m4_stack_bytes": 32
     },
     {
       "model": "RidgeClassifier",
@@ -87,12 +87,12 @@
       "n_samples": 1000,
       "n_mismatches": 0,
       "max_abs_error": null,
-      "x86_64_object_bytes": 449,
-      "latency_ns": 14.218,
-      "c_lines": 49,
-      "cortex_m4_flash_bytes": 264,
+      "x86_64_object_bytes": 827,
+      "latency_ns": 6.877,
+      "c_lines": 70,
+      "cortex_m4_flash_bytes": 520,
       "cortex_m4_static_ram_bytes": 0,
-      "cortex_m4_stack_bytes": 52
+      "cortex_m4_stack_bytes": 32
     },
     {
       "model": "LinearSVC",
@@ -101,12 +101,12 @@
       "n_samples": 1000,
       "n_mismatches": 0,
       "max_abs_error": null,
-      "x86_64_object_bytes": 449,
-      "latency_ns": 14.244,
-      "c_lines": 49,
-      "cortex_m4_flash_bytes": 264,
+      "x86_64_object_bytes": 827,
+      "latency_ns": 6.996,
+      "c_lines": 70,
+      "cortex_m4_flash_bytes": 520,
       "cortex_m4_static_ram_bytes": 0,
-      "cortex_m4_stack_bytes": 52
+      "cortex_m4_stack_bytes": 32
     },
     {
       "model": "DecisionTreeRegressor",
@@ -115,12 +115,12 @@
       "n_samples": 1464,
       "n_mismatches": 0,
       "max_abs_error": 8.840276905175415e-06,
-      "x86_64_object_bytes": 7689,
-      "latency_ns": 3.887,
-      "c_lines": 941,
-      "cortex_m4_flash_bytes": 7076,
+      "x86_64_object_bytes": 5523,
+      "latency_ns": 3.505,
+      "c_lines": 962,
+      "cortex_m4_flash_bytes": 5348,
       "cortex_m4_static_ram_bytes": 0,
-      "cortex_m4_stack_bytes": 0
+      "cortex_m4_stack_bytes": 12
     },
     {
       "model": "ExtraTreeRegressor",
@@ -129,12 +129,12 @@
       "n_samples": 1344,
       "n_mismatches": 0,
       "max_abs_error": 8.350996040462633e-06,
-      "x86_64_object_bytes": 5797,
-      "latency_ns": 3.537,
-      "c_lines": 701,
-      "cortex_m4_flash_bytes": 4920,
+      "x86_64_object_bytes": 4149,
+      "latency_ns": 3.269,
+      "c_lines": 722,
+      "cortex_m4_flash_bytes": 3524,
       "cortex_m4_static_ram_bytes": 0,
-      "cortex_m4_stack_bytes": 0
+      "cortex_m4_stack_bytes": 12
     },
     {
       "model": "RandomForestRegressor",
@@ -142,13 +142,13 @@
       "task": "regression",
       "n_samples": 5000,
       "n_mismatches": 0,
-      "max_abs_error": 6.77556140260549e-05,
-      "x86_64_object_bytes": 174216,
-      "latency_ns": 2387.705,
-      "c_lines": 7005,
-      "cortex_m4_flash_bytes": 174080,
+      "max_abs_error": 2.1470305142656798e-05,
+      "x86_64_object_bytes": 156561,
+      "latency_ns": 1078.738,
+      "c_lines": 41790,
+      "cortex_m4_flash_bytes": 204400,
       "cortex_m4_static_ram_bytes": 0,
-      "cortex_m4_stack_bytes": 20
+      "cortex_m4_stack_bytes": 668
     },
     {
       "model": "ExtraTreesRegressor",
@@ -156,13 +156,13 @@
       "task": "regression",
       "n_samples": 5000,
       "n_mismatches": 0,
-      "max_abs_error": 7.804677534295479e-05,
-      "x86_64_object_bytes": 141068,
-      "latency_ns": 2472.199,
-      "c_lines": 5647,
-      "cortex_m4_flash_bytes": 140964,
+      "max_abs_error": 2.4809019038229962e-05,
+      "x86_64_object_bytes": 128762,
+      "latency_ns": 838.01,
+      "c_lines": 34182,
+      "cortex_m4_flash_bytes": 152288,
       "cortex_m4_static_ram_bytes": 0,
-      "cortex_m4_stack_bytes": 20
+      "cortex_m4_stack_bytes": 644
     },
     {
       "model": "LinearRegression",
@@ -171,10 +171,10 @@
       "n_samples": 1000,
       "n_mismatches": 0,
       "max_abs_error": 6.103515625e-05,
-      "x86_64_object_bytes": 256,
-      "latency_ns": 3.086,
-      "c_lines": 33,
-      "cortex_m4_flash_bytes": 92,
+      "x86_64_object_bytes": 354,
+      "latency_ns": 2.699,
+      "c_lines": 31,
+      "cortex_m4_flash_bytes": 164,
       "cortex_m4_static_ram_bytes": 0,
       "cortex_m4_stack_bytes": 16
     },
@@ -185,10 +185,10 @@
       "n_samples": 1000,
       "n_mismatches": 0,
       "max_abs_error": 6.103515625e-05,
-      "x86_64_object_bytes": 256,
-      "latency_ns": 3.352,
-      "c_lines": 33,
-      "cortex_m4_flash_bytes": 92,
+      "x86_64_object_bytes": 354,
+      "latency_ns": 2.424,
+      "c_lines": 31,
+      "cortex_m4_flash_bytes": 164,
       "cortex_m4_static_ram_bytes": 0,
       "cortex_m4_stack_bytes": 16
     },
@@ -199,10 +199,10 @@
       "n_samples": 1000,
       "n_mismatches": 0,
       "max_abs_error": 0.0001220703125,
-      "x86_64_object_bytes": 256,
-      "latency_ns": 3.502,
-      "c_lines": 33,
-      "cortex_m4_flash_bytes": 92,
+      "x86_64_object_bytes": 333,
+      "latency_ns": 2.255,
+      "c_lines": 30,
+      "cortex_m4_flash_bytes": 148,
       "cortex_m4_static_ram_bytes": 0,
       "cortex_m4_stack_bytes": 16
     },
@@ -213,10 +213,10 @@
       "n_samples": 1000,
       "n_mismatches": 0,
       "max_abs_error": 6.103515625e-05,
-      "x86_64_object_bytes": 256,
-      "latency_ns": 3.073,
-      "c_lines": 33,
-      "cortex_m4_flash_bytes": 92,
+      "x86_64_object_bytes": 333,
+      "latency_ns": 2.517,
+      "c_lines": 30,
+      "cortex_m4_flash_bytes": 148,
       "cortex_m4_static_ram_bytes": 0,
       "cortex_m4_stack_bytes": 16
     }

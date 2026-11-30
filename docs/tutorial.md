@@ -4,7 +4,7 @@ This walks through `examples/firmware/`: train a random forest on the wine datas
 generate C, link it into a firmware with no libc calls, run it in QEMU and check that
 the firmware returns the labels scikit-learn returns.
 
-Needed: `pip install sklearn2c` (or a checkout on `PYTHONPATH`), `gcc-arm-none-eabi`,
+Needed: `pip install .` in a checkout (or the checkout on `PYTHONPATH`), `gcc-arm-none-eabi`,
 `libnewlib-arm-none-eabi`, `qemu-system-arm`, `make`.
 
 ```

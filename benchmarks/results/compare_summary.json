@@ -1,0 +1,97 @@
+{
+ "parity_ok": true,
+ "parity": {
+  "sklearn2c": {
+   "models": 153,
+   "models_with_mismatch": 0,
+   "mismatches": 0,
+   "inputs": 279773
+  },
+  "sklearn2c inline": {
+   "models": 72,
+   "models_with_mismatch": 0,
+   "mismatches": 0,
+   "inputs": 184342
+  },
+  "m2cgen": {
+   "models": 84,
+   "models_with_mismatch": 1,
+   "mismatches": 2,
+   "inputs": 158826
+  },
+  "emlearn": {
+   "models": 69,
+   "models_with_mismatch": 55,
+   "mismatches": 9175,
+   "inputs": 141465
+  },
+  "micromlgen": {
+   "models": 54,
+   "models_with_mismatch": 14,
+   "mismatches": 7347,
+   "inputs": 97440
+  },
+  "tl2cgen": {
+   "models": 72,
+   "models_with_mismatch": 1,
+   "mismatches": 2,
+   "inputs": 184342
+  }
+ },
+ "sklearn2c": {
+  "flash": [
+   749,
+   837
+  ],
+  "ram": [
+   716,
+   837
+  ],
+  "insn": [
+   761,
+   837
+  ]
+ },
+ "sklearn2c, exact references": {
+  "flash": [
+   618,
+   624
+  ],
+  "ram": [
+   597,
+   624
+  ],
+  "insn": [
+   600,
+   624
+  ]
+ },
+ "sklearn2c inline": {
+  "flash": [
+   749,
+   837
+  ],
+  "ram": [
+   675,
+   837
+  ],
+  "insn": [
+   788,
+   837
+  ]
+ },
+ "sklearn2c inline, exact references": {
+  "flash": [
+   618,
+   624
+  ],
+  "ram": [
+   586,
+   624
+  ],
+  "insn": [
+   617,
+   624
+  ]
+ }
+}
