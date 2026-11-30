@@ -171,11 +171,80 @@ def render(data) -> tuple[str, dict]:
               f"{fmt(median(x[0] for x in v))} | {fmt(median(x[1] for x in v))} |")
         w("")
 
+    # ---- same semantics ----------------------------------------------------
+    maj = {job: tools for job, tools in by_job.items() if "sklearn2c majority" in tools}
+    if maj:
+        w("## Same semantics: one vote per tree\n")
+        w("emlearn and micromlgen let every tree of a forest classifier vote for one class. That is not "
+          "`predict()` when leaves hold several classes, which is where their mismatches above come from. "
+          "`sklearn2c --vote majority` (`transpile(model, vote=\"majority\")`) emits the same rule, so the sizes "
+          "below compare like with like. The reference for this mode is `sklearn2c.majority_vote_predict`: "
+          "each tree votes for the first largest class of its leaf, ties go to the lowest class index.\n")
+        w("| tool | forest classifiers | inputs that differ from the majority-vote reference | inputs that differ from predict() |")
+        w("|---|---:|---:|---:|")
+        verdict["majority_agreement"] = {}
+        for tool in ["sklearn2c majority", "emlearn", "micromlgen", "sklearn2c"]:
+            rs = [t[tool] for t in maj.values() if tool in t and "majority" in t[tool]]
+            n = sum(r["majority"]["n"] for r in rs)
+            m = sum(r["majority"]["mismatches"] for r in rs)
+            pm = sum(r["parity"]["mismatches"] for r in rs)
+            w(f"| {tool} | {len(rs)} | {m:,} / {n:,} | {pm:,} / {n:,} |")
+            verdict["majority_agreement"][tool] = {"models": len(rs), "inputs": n, "mismatches": m,
+                                                   "predict_mismatches": pm}
+        w("")
+        w("Runs in which `sklearn2c --vote majority` is strictly smaller than the reference, as wins / runs "
+          "over the three cores. The second row of each reference keeps the forests where the reference "
+          "differs from `predict()`, the mixed-leaf forests.\n")
+        w("| reference | forests | flash | RAM | instructions |")
+        w("|---|---|---:|---:|---:|")
+        verdict["majority"] = {}
+        maj_losses = defaultdict(list)
+        for ref in ["emlearn", "micromlgen"]:
+            for label, keep in (("all", lambda r: True), ("mixed leaves", lambda r: r["parity"]["mismatches"] > 0)):
+                line = []
+                for k, _ in METRICS:
+                    wins = n = 0
+                    for (d, m, sd), tools in maj.items():
+                        if ref not in tools or not keep(tools[ref]):
+                            continue
+                        for core in cores:
+                            a, b = cell(tools["sklearn2c majority"], core, k), cell(tools[ref], core, k)
+                            n += 1
+                            wins += a < b
+                            if a >= b and label == "all":
+                                maj_losses[(ref, k, core, m)].append((a, b))
+                    line.append(f"{wins} / {n}")
+                    verdict["majority"].setdefault(f"{ref}, {label}", {})[k] = [wins, n]
+                w(f"| {ref} | {label} | " + " | ".join(line) + " |")
+        w("")
+        if maj_losses:
+            w("Runs that `--vote majority` does not win (median over those runs):\n")
+            w("| reference | metric | core | model | runs | sklearn2c majority | reference |")
+            w("|---|---|---|---|---:|---:|---:|")
+            for (ref, k, core, m), v in sorted(maj_losses.items()):
+                w(f"| {ref} | {dict(METRICS)[k]} | {meta['cores'][core]['name']} | {m} | {len(v)} | "
+                  f"{fmt(median(x[0] for x in v))} | {fmt(median(x[1] for x in v))} |")
+            w("")
+        w("Median over mixed-leaf forests on Cortex-M0+ (flash bytes / RAM bytes / instructions):\n")
+        w("| dataset | model | sklearn2c exact | sklearn2c majority | emlearn | micromlgen |")
+        w("|---|---|---:|---:|---:|---:|")
+        groups = defaultdict(list)
+        for (d, m, sd), tools in maj.items():
+            if any(tools[r]["parity"]["mismatches"] for r in ("emlearn", "micromlgen") if r in tools):
+                groups[(d, m)].append(tools)
+        for (d, m), ts in groups.items():
+            cells = []
+            for tool in ["sklearn2c", "sklearn2c majority", "emlearn", "micromlgen"]:
+                rs = [t[tool] for t in ts if tool in t]
+                cells.append(" / ".join(fmt(median(cell(r, cores[0], k) for r in rs)) for k, _ in METRICS) if rs else "n/a")
+            w(f"| {d} | {m} | " + " | ".join(cells) + " |")
+        w("")
+
     # ---- fixed point -------------------------------------------------------
     w("## Fixed point\n")
     w("`quantize=\"int16\"` / `\"int8\"`, calibrated on the training split. Score is test accuracy (R^2 for "
       "diabetes), mean over seeds; the loss is against the float C code, which equals scikit-learn. "
-      "Flash and instructions are Cortex-M0+ medians and include the float-to-integer front end.\n")
+      "Flash and instructions are Cortex-M0+ medians and include the integer `quantize` front end.\n")
     w("| dataset | model | float | int16 | loss | int8 | loss | flash float / int16 / int8 | instructions float / int16 / int8 |")
     w("|---|---|---:|---:|---:|---:|---:|---:|---:|")
     datasets = sorted({r["dataset"] for r in ok})
@@ -221,6 +290,11 @@ def print_summary(verdict):
         t = verdict[key]
         label = "all references" if key == "sklearn2c" else "references that match scikit-learn"
         print(f"  {label:36s} " + "   ".join(f"{name} {t[k][0]}/{t[k][1]}" for k, name in METRICS))
+    if "majority" in verdict:
+        print("\nruns where sklearn2c --vote majority is strictly smaller (same one-vote-per-tree semantics):")
+        for key in ["emlearn, all", "micromlgen, all"]:
+            t = verdict["majority"][key]
+            print(f"  {key.split(',')[0]:36s} " + "   ".join(f"{name} {t[k][0]}/{t[k][1]}" for k, name in METRICS))
 
 
 def main():

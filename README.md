@@ -2,7 +2,11 @@
 
 **Turn a fitted scikit-learn model into one C99 file for a microcontroller, with the same predictions as `model.predict`, checked by compiling and running the C.** Trees, forests, gradient boosting, linear models, small MLPs and scaler pipelines; float by default, int16 or int8 on request.
 
-![demo: train, export, verify, run the firmware in QEMU, compare with m2cgen, emlearn, micromlgen and TL2cgen (live run)](showcase/demo.gif)
+![sklearn2c exports a tree to C, checks it against predict() and runs a forest as Cortex-M0+ firmware in QEMU (real run)](showcase/demo.gif)
+
+| [![demo video: train, export, verify, firmware in QEMU, comparison](showcase/videos/demo_still.png)](showcase/videos/demo.mp4) | [![explainer video: a decision tree becomes integer compares in C](showcase/videos/explainer_still.png)](showcase/videos/explainer.mp4) |
+|---|---|
+| [Demo](showcase/videos/demo.mp4): the full run in a terminal, with captions | [Explainer](showcase/videos/explainer.mp4): how a tree becomes integer compares, the packed vote, flash and RAM |
 
 ```bash
 pip install .                                    # Python >= 3.9; gcc on PATH for --verify
@@ -14,57 +18,82 @@ sklearn2c fault_tree.joblib -o fault_tree.c --verify-data fault_test.csv
 
 Same fitted estimator given to each tool, 153 models: iris, wine, breast_cancer, digits and diabetes from scikit-learn, seeds 0, 1, 2. Full report: [`benchmarks/results/compare.md`](benchmarks/results/compare.md).
 
-**Parity with scikit-learn** (compiled C against `predict()`; test rows, random rows and inputs on, just below and just above every split value):
+**Parity with scikit-learn** (compiled C against `predict()`; test rows, random rows, inputs on, just below and just above every split value, and rows with NaN for `HistGradientBoosting`):
 
 | tool | models converted | models with a mismatch | inputs that differ / checked |
 |---|---:|---:|---:|
-| **sklearn2c** | 153 | 0 | 0 / 279,773 |
-| sklearn2c inline | 72 | 0 | 0 / 184,342 |
+| **sklearn2c** | 153 | 0 | 0 / 283,523 |
+| sklearn2c inline | 72 | 0 | 0 / 188,092 |
 | m2cgen | 84 | 1 | 2 / 158,826 |
 | emlearn | 69 | 55 | 9,175 / 141,465 |
 | micromlgen | 54 | 14 | 7,347 / 97,440 |
-| tl2cgen | 72 | 1 | 2 / 184,342 |
+| tl2cgen | 72 | 16 | 1,433 / 188,092 |
 
-**Size and speed** on Cortex-M0+, M4F and M7 (`arm-none-eabi-gcc -Os`, linked firmware minus an empty firmware; instructions counted in QEMU). Runs where sklearn2c is strictly smaller than the reference, per (dataset, model, seed, core):
+1,431 of the tl2cgen differences are `HistGradientBoosting` rows that contain NaN; on finite inputs it differs on 2.
+
+**Exact against exact: size and speed** on Cortex-M0+, M4F and M7 (`arm-none-eabi-gcc -Os`, linked firmware minus an empty firmware; instructions counted in QEMU). sklearn2c here is the default build, which returns what `predict()` returns. Runs where it is strictly smaller than the reference, per (dataset, model, seed, core):
 
 | reference | flash | RAM | instructions |
 |---|---:|---:|---:|
-| m2cgen | 249 / 252 | 252 / 252 | 246 / 252 |
-| emlearn | 158 / 207 | 123 / 207 | 169 / 207 |
-| micromlgen | 126 / 162 | 125 / 162 | 130 / 162 |
+| m2cgen | 252 / 252 | 252 / 252 | 252 / 252 |
+| emlearn | 162 / 207 | 129 / 207 | 169 / 207 |
+| micromlgen | 128 / 162 | 128 / 162 | 130 / 162 |
 | tl2cgen | 216 / 216 | 216 / 216 | 216 / 216 |
-| all | 749 / 837 | 716 / 837 | 761 / 837 |
-| all, reference agrees with scikit-learn | 618 / 624 | 597 / 624 | 600 / 624 |
+| all | 758 / 837 | 725 / 837 | 767 / 837 |
+| all, reference agrees with scikit-learn | 577 / 579 | 552 / 579 | 561 / 579 |
+
+**Same semantics against same semantics.** emlearn and micromlgen let each tree of a forest classifier vote for one class, which is not `predict()` when leaves hold several classes. `sklearn2c --vote majority` emits that rule, so the forests can be compared like with like (36 forest classifiers; "mixed leaves" keeps the forests where the reference differs from `predict()`):
+
+| tool | differs from the majority-vote reference | differs from `predict()` |
+|---|---:|---:|
+| sklearn2c `--vote majority` | 0 / 90,808 | 7,498 / 90,808 |
+| emlearn | 641 / 90,808 | 7,957 / 90,808 |
+| micromlgen | 0 / 55,948 | 3,918 / 55,948 |
+
+| `--vote majority` strictly smaller than | forests | flash | RAM | instructions |
+|---|---|---:|---:|---:|
+| emlearn | all | 108 / 108 | 68 / 108 | 108 / 108 |
+| emlearn | mixed leaves | 105 / 105 | 67 / 105 | 105 / 105 |
+| micromlgen | all | 72 / 72 | 58 / 72 | 43 / 72 |
+| micromlgen | mixed leaves | 33 / 33 | 25 / 33 | 19 / 33 |
+
+Median on Cortex-M0+ for `RandomForestClassifier(min_samples_leaf=5)`, flash bytes / RAM bytes / instructions:
+
+| dataset | model | sklearn2c exact | sklearn2c majority | emlearn | micromlgen |
+|---|---|---:|---:|---:|---:|
+| breast_cancer | RandomForestClassifier(min_samples_leaf=5) | 4,236 / 32 / 490 | 1,804 / 32 / 364 | 2,832 / 80 / 2,540 | 4,184 / 148 / 3,367 |
+| digits | RandomForestClassifier(min_samples_leaf=5) | 40,216 / 100 / 2,492 | 15,532 / 60 / 984 | 21,196 / 112 / 5,724 | 22,612 / 120 / 6,129 |
+| iris | RandomForestClassifier(min_samples_leaf=5) | 3,092 / 32 / 457 | 1,000 / 24 / 292 | 1,544 / 96 / 1,742 | 3,076 / 100 / 2,160 |
+| wine | RandomForestClassifier(min_samples_leaf=5) | 3,668 / 32 / 505 | 1,380 / 24 / 332 | 2,068 / 104 / 2,093 | 3,428 / 132 / 2,714 |
 
 sklearn2c is not smaller everywhere. The runs it loses are listed in the report; the main ones:
 
-- emlearn and micromlgen emit smaller and shorter code for forests whose leaves hold several classes (`min_samples_leaf=5`, some ExtraTrees). They take a majority vote of per-tree labels. scikit-learn averages leaf probabilities, so their labels differ from `predict()` on up to 100% of inputs. sklearn2c keeps the probabilities to stay exact.
-- On Cortex-M4F and M7, emlearn forests use the FPU compare and need 16 to 24 bytes of stack where sklearn2c needs 24 to 44, and about 10% fewer instructions on regressor forests.
-- m2cgen unrolls linear models into straight-line double arithmetic. On the Cortex-M7 (double FPU) that takes fewer instructions than the sklearn2c loop on digits (2,367 against 3,393), at 2 to 4 times the flash.
+- Exact mode on mixed-leaf forests: keeping the class counts that reproduce `predict()` costs more flash than one label per leaf (table above), and more instructions on M4F and M7. `--vote majority` removes that cost and that guarantee.
+- On Cortex-M4F and M7, emlearn forests use the FPU compare and need 16 to 24 bytes of stack where sklearn2c needs 16 to 44, and about 10% fewer instructions on regressor forests. With `--vote majority` the RAM loss to emlearn is 4 bytes or a tie.
+- micromlgen inlines every tree into one function. On Cortex-M7 its random forests take fewer instructions than `--vote majority` (281 against 325 with `min_samples_leaf=5`), at 2 to 3 times the RAM on Cortex-M0+.
 
 Median over datasets and seeds on Cortex-M0+, flash bytes / RAM bytes (static + peak stack) / instructions per prediction:
 
 | model | sklearn2c | sklearn2c inline | m2cgen | emlearn | micromlgen | tl2cgen |
 |---|---:|---:|---:|---:|---:|---:|
 | DecisionTreeClassifier | 142 / 12 / 20 |  | 1,224 / 296 / 984 | 706 / 76 / 218 | 1,568 / 56 / 224 |  |
-| ExtraTreesClassifier | 9,774 / 44 / 709 | 9,786 / 116 / 713 | 22,092 / 1,228 / 14,365 | 9,530 / 92 / 4,928 |  | 28,916 / 340 / 14,604 |
+| ExtraTreesClassifier | 9,166 / 44 / 709 | 9,174 / 116 / 713 | 22,092 / 1,228 / 14,365 | 9,530 / 92 / 4,928 |  | 28,916 / 340 / 14,604 |
 | GradientBoostingClassifier | 18,856 / 40 / 1,970 | 18,852 / 60 / 1,971 |  |  |  | 34,456 / 400 / 28,077 |
-| HistGradientBoostingClassifier | 13,496 / 48 / 1,775 | 13,496 / 72 / 1,776 |  |  |  | 25,952 / 404 / 25,704 |
+| HistGradientBoostingClassifier | 16,756 / 48 / 2,110 | 16,748 / 72 / 2,113 |  |  |  | 25,952 / 404 / 25,704 |
 | LinearSVC | 3,496 / 88 / 7,057 |  | 6,744 / 356 / 15,277 |  |  |  |
 | LogisticRegression | 3,496 / 88 / 7,040 |  | 6,744 / 356 / 15,240 |  | 3,716 / 272 / 9,157 |  |
 | MLPClassifier | 3,790 / 208 / 76,536 |  |  | 9,004 / 560 / 86,191 |  |  |
 | MinMaxScaler+MLPClassifier | 3,790 / 208 / 77,349 |  |  |  |  |  |
 | RandomForestClassifier | 3,376 / 32 / 441 | 3,332 / 54 / 360 | 10,512 / 1,224 / 11,321 | 4,774 / 92 / 3,274 | 6,506 / 116 / 4,222 | 14,206 / 324 / 11,583 |
-| RandomForestClassifier(min_samples_leaf=5) | 4,742 / 32 / 499 | 4,758 / 104 / 504 | 10,696 / 1,220 / 11,586 | 2,466 / 96 / 2,264 | 3,724 / 120 / 2,776 | 14,432 / 324 / 11,514 |
+| RandomForestClassifier(min_samples_leaf=5) | 3,912 / 32 / 499 | 3,924 / 104 / 504 | 10,696 / 1,220 / 11,586 | 2,466 / 96 / 2,264 | 3,724 / 120 / 2,776 | 14,432 / 324 / 11,514 |
 | StandardScaler+LogisticRegression | 3,496 / 88 / 7,068 |  |  |  |  |  |
 | DecisionTreeRegressor | 980 / 16 / 28 |  | 2,916 / 180 / 688 | 2,652 / 56 / 292 | 2,788 / 68 / 347 |  |
 | ExtraTreesRegressor | 21,536 / 56 / 877 | 21,744 / 80 / 805 | 41,560 / 384 / 9,689 | 28,792 / 88 / 6,631 |  | 46,652 / 216 / 10,574 |
 | GradientBoostingRegressor | 9,028 / 56 / 1,292 | 8,180 / 88 / 1,069 |  |  |  | 20,872 / 192 / 15,935 |
-| HistGradientBoostingRegressor | 9,052 / 56 / 1,317 | 8,404 / 88 / 1,110 |  |  |  | 21,744 / 200 / 17,924 |
+| HistGradientBoostingRegressor | 12,504 / 56 / 1,563 | 12,308 / 104 / 1,412 |  |  |  | 21,744 / 200 / 17,924 |
 | MLPRegressor | 2,964 / 192 / 36,521 |  |  |  |  |  |
 | RandomForestRegressor | 20,276 / 56 / 878 | 20,200 / 72 / 792 | 37,500 / 368 / 9,671 | 27,404 / 80 / 6,587 | 35,168 / 108 / 9,942 | 42,884 / 224 / 10,740 |
 | Ridge | 1,788 / 72 / 1,997 |  | 3,816 / 184 / 4,317 |  |  |  |
-
 Instruction counts come from QEMU `-icount`; they count executed instructions and are not cycle-accurate. QEMU has no Cortex-M0+ board, so the ARMv6-M binary runs on the mps2-an385 (Cortex-M3) board. x86 latency is reported separately in the report and labelled as such.
 
 ```mermaid
@@ -105,6 +134,18 @@ assert report.ok, report.summary()                    # report.mismatches -> [(r
 
 Without `X`, `verify_predictions` builds probe inputs: random rows inside the feature ranges plus, for tree models, the float32 values exactly on, just below and just above every split.
 
+### Majority vote
+
+```python
+c_source = transpile(forest, vote="majority")
+```
+
+```bash
+sklearn2c forest.joblib -o forest.c --vote majority --verify
+```
+
+Forest classifiers only, opt-in. Every tree votes for the largest class of its leaf, as emlearn and micromlgen do. The code is smaller, but it is not `predict()` when leaves hold several classes; `--verify` then checks against `sklearn2c.majority_vote_predict(model, X)`. The default, `vote="exact"`, returns what `predict()` returns.
+
 ### Fixed point
 
 ```python
@@ -115,17 +156,17 @@ c_source = transpile(model, quantize="int8", calibration=X_train)   # or "int16"
 sklearn2c model.joblib -o model.c --quantize int8 --calibration X_train.npy --verify
 ```
 
-The file then exports `model_quantize(const float *x, int8_t *xq)` and `model_predict_q(const int8_t *xq)`, plus `model_predict(x)` that chains them. Fixed point is not label-exact; `--verify` reports the loss instead of failing. Measured on the test split, mean over the three seeds ([full table](benchmarks/results/compare.md#fixed-point)):
+The file then exports `model_quantize(const float *x, int8_t *xq)` and `model_predict_q(const int8_t *xq)`, plus `model_predict(x)` that chains them. `model_quantize` works on the bit pattern of each float with integer arithmetic only, so a core without an FPU makes no soft-float call. Fixed point is not label-exact; `--verify` reports the loss instead of failing. Measured on the test split, mean over the three seeds ([full table](benchmarks/results/compare.md#fixed-point)):
 
 | dataset | models | int16 loss: mean / worst | int8 loss: mean / worst (model) |
 |---|---:|---:|---:|
-| breast_cancer (accuracy) | 11 | -0.0002 / +0.0000 | +0.0061 / +0.0443 (MLPClassifier) |
-| diabetes (R^2) | 7 | -0.0004 / +0.0004 | +0.0022 / +0.0191 (DecisionTreeRegressor) |
-| digits (accuracy) | 11 | -0.0005 / +0.0015 | -0.0003 / +0.0015 (RandomForestClassifier(min_samples_leaf=5)) |
+| breast_cancer (accuracy) | 11 | -0.0002 / +0.0000 | +0.0064 / +0.0443 (MLPClassifier) |
+| diabetes (R^2) | 7 | -0.0013 / +0.0006 | +0.0023 / +0.0191 (DecisionTreeRegressor) |
+| digits (accuracy) | 11 | -0.0004 / +0.0015 | -0.0003 / +0.0015 (MLPClassifier) |
 | iris (accuracy) | 11 | +0.0000 / +0.0000 | -0.0008 / +0.0088 (StandardScaler+LogisticRegression) |
 | wine (accuracy) | 11 | -0.0007 / +0.0000 | +0.0000 / +0.0148 (MLPClassifier) |
 
-The float-to-integer front end costs soft-float instructions on a Cortex-M0+, so `model_predict(x)` in fixed point is slower than float for trees, whose float path already uses integer compares. Fixed point pays off for linear models and MLPs (digits MLP on Cortex-M0+: 197,460 instructions in float, 33,462 in int8) and when the firmware already holds integer features and calls `model_predict_q`.
+On a Cortex-M0+ the integer front end still costs more than a float tree, whose splits are already integer compares (RandomForestClassifier, median instructions: 441 in float, 1,783 in int8). Fixed point pays off for linear models and MLPs (digits MLP on Cortex-M0+: 197,460 instructions in float, 19,004 in int8) and when the firmware already holds integer features and calls `model_predict_q`.
 
 ## Supported models
 
@@ -146,7 +187,7 @@ Detection is an exact class-name allow-list. Anything else (KNN, kernel SVC, a s
 
 | Topic | Behaviour |
 |---|---|
-| Inputs | `const float *x` (float32), finite. NaN inputs are not routed as scikit-learn routes missing values. |
+| Inputs | `const float *x` (float32). `HistGradientBoosting` models route NaN as scikit-learn routes missing values (compile with `-DSKLEARN2C_FINITE_INPUTS` to drop those tests); every other model needs finite inputs. |
 | Tree splits | The largest float32 at or below the float64 threshold, compared as integer bit patterns. Every float32 input takes the scikit-learn branch, including inputs equal to a split value. No FPU or soft-float call on the split path. |
 | Forest classifiers | Leaves with one class: integer vote count. Mixed leaves: fixed-point probability sums; when the lead is inside the rounding margin the sum is redone in emulated binary64, so ties break as in scikit-learn. |
 | Classification parity | Exact label equality, no tolerance. |
@@ -189,13 +230,13 @@ tests/                pytest: label parity, split values, every estimator, pipel
 benchmarks/           compare.py + report.py (references, Cortex-M), target_build.py (QEMU harness), parity_table.py
 examples/             training scripts, firmware/ (tutorial), arm_cortex_m/ (link-only size check)
 docs/tutorial.md      model to firmware, step by step
-showcase/             demo.gif, demo.mp4, poster.png, showcase.json, make_showcase.sh
+showcase/             demo.gif, videos/, poster.png, media.json, showcase.json, make_showcase.sh; video/ holds the code that renders them
 ```
 
 ## Limits
 
 - Integer labels only; string labels need `LabelEncoder` on the host.
-- No missing-value (NaN) routing, no categorical splits, no kernel SVM, KNN or `predict_proba` output.
+- Missing values (NaN) are routed for `HistGradientBoosting` only. No categorical splits, no kernel SVM, KNN or `predict_proba` output.
 - Pipelines: `StandardScaler` and `MinMaxScaler` steps only.
 - Fixed point supports MLPs with `relu` hidden units only and is not label-exact.
 - Instruction counts are from QEMU, not from hardware, and are not cycle counts.

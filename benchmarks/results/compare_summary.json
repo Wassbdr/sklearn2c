@@ -5,13 +5,13 @@
    "models": 153,
    "models_with_mismatch": 0,
    "mismatches": 0,
-   "inputs": 279773
+   "inputs": 283523
   },
   "sklearn2c inline": {
    "models": 72,
    "models_with_mismatch": 0,
    "mismatches": 0,
-   "inputs": 184342
+   "inputs": 188092
   },
   "m2cgen": {
    "models": 84,
@@ -33,42 +33,42 @@
   },
   "tl2cgen": {
    "models": 72,
-   "models_with_mismatch": 1,
-   "mismatches": 2,
-   "inputs": 184342
+   "models_with_mismatch": 16,
+   "mismatches": 1433,
+   "inputs": 188092
   }
  },
  "sklearn2c": {
   "flash": [
-   749,
+   758,
    837
   ],
   "ram": [
-   716,
+   725,
    837
   ],
   "insn": [
-   761,
+   767,
    837
   ]
  },
  "sklearn2c, exact references": {
   "flash": [
-   618,
-   624
+   577,
+   579
   ],
   "ram": [
-   597,
-   624
+   552,
+   579
   ],
   "insn": [
-   600,
-   624
+   561,
+   579
   ]
  },
  "sklearn2c inline": {
   "flash": [
-   749,
+   758,
    837
   ],
   "ram": [
@@ -76,22 +76,106 @@
    837
   ],
   "insn": [
-   788,
+   794,
    837
   ]
  },
  "sklearn2c inline, exact references": {
   "flash": [
-   618,
-   624
+   577,
+   579
   ],
   "ram": [
-   586,
-   624
+   541,
+   579
   ],
   "insn": [
-   617,
-   624
+   578,
+   579
   ]
+ },
+ "majority_agreement": {
+  "sklearn2c majority": {
+   "models": 36,
+   "inputs": 90808,
+   "mismatches": 0,
+   "predict_mismatches": 7498
+  },
+  "emlearn": {
+   "models": 36,
+   "inputs": 90808,
+   "mismatches": 641,
+   "predict_mismatches": 7957
+  },
+  "micromlgen": {
+   "models": 24,
+   "inputs": 55948,
+   "mismatches": 0,
+   "predict_mismatches": 3918
+  },
+  "sklearn2c": {
+   "models": 36,
+   "inputs": 90808,
+   "mismatches": 7498,
+   "predict_mismatches": 0
+  }
+ },
+ "majority": {
+  "emlearn, all": {
+   "flash": [
+    108,
+    108
+   ],
+   "ram": [
+    68,
+    108
+   ],
+   "insn": [
+    108,
+    108
+   ]
+  },
+  "emlearn, mixed leaves": {
+   "flash": [
+    105,
+    105
+   ],
+   "ram": [
+    67,
+    105
+   ],
+   "insn": [
+    105,
+    105
+   ]
+  },
+  "micromlgen, all": {
+   "flash": [
+    72,
+    72
+   ],
+   "ram": [
+    58,
+    72
+   ],
+   "insn": [
+    43,
+    72
+   ]
+  },
+  "micromlgen, mixed leaves": {
+   "flash": [
+    33,
+    33
+   ],
+   "ram": [
+    25,
+    33
+   ],
+   "insn": [
+    19,
+    33
+   ]
+  }
  }
 }

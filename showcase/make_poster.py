@@ -21,7 +21,11 @@ from sklearn.model_selection import train_test_split  # noqa: E402
 
 from sklearn2c import transpile, verify_predictions  # noqa: E402
 
-BG, FG, DIM, ACC, OK = "#1e1e2e", "#cdd6f4", "#7f849c", "#89b4fa", "#a6e3a1"
+sys.path.insert(0, str(ROOT / "showcase" / "video"))
+from style import ACCENT as ACC, BAD, BG, DIM, FG, LINE, OK, PANEL, use_matplotlib_font  # noqa: E402
+
+MONO = use_matplotlib_font()
+plt.rcParams["font.family"] = MONO
 
 X, y = make_data()
 Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.3, random_state=0)
@@ -50,39 +54,39 @@ cmp_ = json.loads((ROOT / "benchmarks" / "results" / "compare.json").read_text()
 ok_rows = [r for r in cmp_["rows"] if r.get("supported")]
 
 fig = plt.figure(figsize=(12.8, 7.2), dpi=100, facecolor=BG)
-fig.text(0.03, 0.93, "sklearn2c", color=ACC, fontsize=30, weight="bold", family="DejaVu Sans")
+fig.text(0.03, 0.93, "sklearn2c", color=ACC, fontsize=30, weight="bold")
 fig.text(0.235, 0.935, "scikit-learn models -> plain C for microcontrollers,\n"
          "same predictions, checked against the compiled code", color=FG, fontsize=13, va="center")
 
 
 def panel(x, w, title, lines, size=9.6, colors=None):
     ax = fig.add_axes([x, 0.10, w, 0.76])
-    ax.set_facecolor("#181825")
+    ax.set_facecolor(PANEL)
     ax.set_xticks([]); ax.set_yticks([])
     for s in ax.spines.values():
-        s.set_color("#313244")
+        s.set_color(LINE)
     ax.set_title(title, color=DIM, fontsize=11, loc="left")
     for i, line in enumerate(lines):
         col = (colors or {}).get(i, FG)
-        ax.text(0.03, 0.97 - i * 0.045, line, color=col, fontsize=size, family="DejaVu Sans Mono",
+        ax.text(0.03, 0.97 - i * 0.045, line, color=col, fontsize=size, family=MONO,
                 va="top", transform=ax.transAxes)
 
 
 py_colors = {i: DIM for i, l in enumerate(py) if l.startswith("#")}
 py_colors.update({len(py) - 2: OK, len(py) - 1: OK})
-panel(0.03, 0.285, "Python  (examples/train_fault_classifier.py)", py, 8.4, py_colors)
-panel(0.33, 0.30, "generated C  (fault_tree.c)", c_snippet, 8.8,
+panel(0.03, 0.285, "Python (train_fault_classifier.py)", py, 8.4, py_colors)
+panel(0.33, 0.30, "generated C (fault_tree.c)", c_snippet, 8.8,
       {i: ACC for i, l in enumerate(c_snippet) if "return MODEL_CLASSES" in l or "MODEL_CLASSES" in l})
 
 ax = fig.add_axes([0.645, 0.10, 0.335, 0.76])
-ax.set_facecolor("#181825"); ax.set_xticks([]); ax.set_yticks([])
+ax.set_facecolor(PANEL); ax.set_xticks([]); ax.set_yticks([])
 for s in ax.spines.values():
-    s.set_color("#313244")
+    s.set_color(LINE)
 ax.set_title("against four tools, same fitted models", color=DIM, fontsize=11, loc="left")
 
 
 def text(x, y, t, color=FG, ha="left", size=9.3):
-    ax.text(x, y, t, color=color, fontsize=size, ha=ha, transform=ax.transAxes, family="DejaVu Sans Mono")
+    ax.text(x, y, t, color=color, fontsize=size, ha=ha, transform=ax.transAxes, family=MONO)
 
 
 par = summ["parity"]
@@ -91,7 +95,7 @@ for i, t in enumerate(["sklearn2c", "m2cgen", "emlearn", "micromlgen", "tl2cgen"
     y = 0.895 - i * 0.052
     bad = par[t]["mismatches"]
     text(0.03, y, t, ACC if t == "sklearn2c" else FG)
-    text(0.97, y, f"{bad:,} / {par[t]['inputs']:,}", OK if bad == 0 else "#f38ba8", "right")
+    text(0.97, y, f"{bad:,} / {par[t]['inputs']:,}", OK if bad == 0 else BAD, "right")
 
 text(0.03, 0.60, "runs where sklearn2c is smaller", DIM)
 xs = [0.03, 0.55, 0.76, 0.97]
@@ -127,7 +131,7 @@ ax.text(0.03, 0.165, f"data: {', '.join(meta['datasets'])}\n"
         "flash, RAM: arm-none-eabi-gcc -Os, linked\n"
         "instructions: QEMU -icount, not cycles\n"
         "exact refs: reference equals predict()", color=DIM, fontsize=8.4, va="top",
-        transform=ax.transAxes, family="DejaVu Sans Mono", linespacing=1.45)
+        transform=ax.transAxes, family=MONO, linespacing=1.45)
 p = par["sklearn2c"]
 fig.text(0.03, 0.045, f"{p['inputs']:,} inputs compared across {p['models']} models, {p['mismatches']} mismatches.   "
          "pip install .  ->  sklearn2c model.joblib -o model.c --verify", color=FG, fontsize=11)

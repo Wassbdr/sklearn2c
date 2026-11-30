@@ -1,17 +1,28 @@
 #!/usr/bin/env bash
 # Rebuild every showcase artifact from a clean clone (fixed seeds).
 #
+#   bash showcase/make_showcase.sh           tests, benchmarks, firmware builds, then the media
+#   bash showcase/make_showcase.sh --video   media only, from the committed benchmark results
+#
 # Requirements:
 #   python3 >= 3.9 with venv, gcc + binutils (size)
-#   arm-none-eabi-gcc + libnewlib-arm-none-eabi   (Cortex-M4 sizes; apt install gcc-arm-none-eabi libnewlib-arm-none-eabi)
+#   arm-none-eabi-gcc + libnewlib-arm-none-eabi   (Cortex-M sizes; apt install gcc-arm-none-eabi libnewlib-arm-none-eabi)
 #   qemu-system-arm, make                         (firmware runs, instruction counts)
-#   vhs >= 0.10 (charmbracelet) + ttyd + ffmpeg  (terminal demo -> gif/mp4)
+#   vhs >= 0.10 (charmbracelet) + ttyd + ffmpeg  (terminal recordings, video encoding)
+#   the JetBrains Mono font installed             (terminal recordings; the drawn assets use showcase/video/fonts/)
 #
-# Outputs: benchmarks/results/{parity,compare}.{md,json}, showcase/results/*.txt,
-#          showcase/demo.gif, showcase/demo.mp4, showcase/poster.png, showcase/showcase.json
+# Outputs: benchmarks/results/{parity,compare}.{md,json}, showcase/results/*.txt, showcase/demo.gif,
+#          showcase/videos/{demo,explainer}.mp4 and their stills, showcase/poster.png,
+#          showcase/media.json, showcase/showcase.json
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
+VIDEO_ONLY=0
+case "${1:-}" in
+  "") ;;
+  --video) VIDEO_ONLY=1 ;;
+  *) echo "usage: $0 [--video]" >&2; exit 2 ;;
+esac
 
 for tool in python3 gcc size make arm-none-eabi-gcc qemu-system-arm vhs ttyd ffmpeg ffprobe; do
   command -v "$tool" >/dev/null || { echo "missing required tool: $tool" >&2; exit 1; }
@@ -23,8 +34,10 @@ source .venv/bin/activate
 python -m pip install -q --upgrade pip
 python -m pip install -q ".[test,showcase,bench]"
 
-mkdir -p showcase/results showcase/work
+mkdir -p showcase/results showcase/work showcase/videos
 rm -rf showcase/work/*
+
+if [ "$VIDEO_ONLY" = 0 ]; then
 
 echo "== tests"
 python -m pytest -q -p no:cacheprovider | tee showcase/results/pytest.txt
@@ -47,27 +60,24 @@ echo "== Cortex-M4 firmware builds"
     "$ROOT/examples/arm_cortex_m/build.sh" "$m.c" "arm/$m"
   done
 ) | tee showcase/results/arm_cortex_m4.txt
+fi
 
-echo "== demo (vhs, live run)"
-vhs showcase/demo.tape
-# palette-optimised GIF (<= 1280 px wide, <= 40 s) and an H.264 MP4 of the same recording
-ffmpeg -loglevel error -y -i showcase/work/demo.webm \
+echo "== hero GIF (vhs, real run)"
+vhs showcase/video/hero.tape
+ffmpeg -loglevel error -y -i showcase/work/hero.webm \
   -vf "fps=10,scale=1280:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" \
   showcase/demo.gif
-ffmpeg -loglevel error -y -i showcase/work/demo.webm -c:v libx264 -pix_fmt yuv420p -crf 23 -movflags +faststart \
-  -vf "scale=1280:-2" showcase/demo.mp4
 
-echo "== poster + showcase.json"
+echo "== demo video (vhs, real run, then captions and zooms)"
+vhs showcase/video/demo.tape
+python showcase/video/demo.py
+
+echo "== explainer video (drawn from the results)"
+python showcase/video/explainer.py
+
+echo "== stills, poster, showcase.json, media.json"
+python showcase/video/stills.py
 python showcase/make_poster.py
 python showcase/build_json.py
-
-python - <<'PY'
-import json, os, subprocess
-d = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
-                          "showcase/demo.mp4"], capture_output=True, text=True).stdout)
-gif = os.path.getsize("showcase/demo.gif") / 1e6
-print(f"demo: {d:.1f} s, gif {gif:.2f} MB")
-assert d <= 40.5 and gif < 10, "demo exceeds 40 s or 10 MB"
-json.load(open("showcase/showcase.json"))
-PY
+python showcase/video/media.py
 echo "done"

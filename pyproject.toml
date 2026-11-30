@@ -26,7 +26,7 @@ classifiers = [
 
 [project.optional-dependencies]
 test = ["pytest>=7"]
-showcase = ["matplotlib>=3.7"]
+showcase = ["matplotlib>=3.7", "pillow>=9.2"]
 # reference tools for benchmarks/compare.py
 bench = ["m2cgen==0.10.0", "emlearn==0.23.2", "micromlgen==1.1.28", "tl2cgen==1.0.0", "treelite==4.7.2"]
 

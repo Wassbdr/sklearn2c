@@ -13,6 +13,11 @@ Added
 - `benchmarks/compare.py` and `benchmarks/report.py`: flash, RAM and instructions per
   prediction on Cortex-M0+, M4F and M7 (arm-none-eabi-gcc, QEMU) against m2cgen, emlearn,
   micromlgen and TL2cgen.
+- `transpile(model, vote="majority")` and `sklearn2c --vote majority` for forest classifiers:
+  one vote per tree, the rule emlearn and micromlgen use. Opt-in; the reference for
+  `--verify` is `sklearn2c.majority_vote_predict`. The default still equals `predict()`.
+- `HistGradientBoosting` models route NaN inputs as scikit-learn routes missing values.
+  `-DSKLEARN2C_FINITE_INPUTS` removes the tests.
 - `docs/tutorial.md` and `examples/firmware/`: a model in a bare-metal firmware, run in QEMU.
 
 Changed
@@ -21,6 +26,12 @@ Changed
 - Forest classifiers vote in integers. Pure-leaf forests count votes; mixed-leaf forests sum
   fixed-point probabilities and recompute in emulated binary64 only when the lead is within
   the rounding margin, so labels still equal `predict()`.
+- Mixed-leaf forests store class counts (one byte per class when they fit) and one
+  reciprocal per distinct leaf instead of fixed-point rows plus binary64 rows.
+- `<prefix>_quantize` uses integer arithmetic on the float bit pattern: no soft-float call
+  on cores without an FPU. `Quantizer.quantize` is the same arithmetic, bit for bit.
+- Linear models with a coefficient table unroll the dot product by 16 on cores with an FPU
+  (`SKLEARN2C_UNROLL`), keeping the order of additions.
 - Each tree is its own function (`SKLEARN2C_NOINLINE`), which keeps the stack small.
   Compile with `-DSKLEARN2C_NOINLINE=` to let the compiler merge them.
 - `<PREFIX>_CLASSES` is emitted only when the labels are not `0..n-1`.

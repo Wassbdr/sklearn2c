@@ -100,7 +100,7 @@ $ make clean && make check CORE=m0plus TRAIN_ARGS="--quantize int8"
 The generated file then has two entry points:
 
 ```c
-void    model_quantize(const float *x, int8_t *xq);  /* float front end, optional */
+void    model_quantize(const float *x, int8_t *xq);  /* integer-only front end, optional */
 int32_t model_predict_q(const int8_t *xq);           /* integer only */
 int32_t model_predict(const float *x);               /* quantize + predict_q */
 ```
