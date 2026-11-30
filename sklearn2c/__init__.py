@@ -1,5 +1,6 @@
 """sklearn2c: transpile fitted scikit-learn models to dependency-free C."""
 
+from ._version import __version__
 from .codegen import SUPPORTED_MODELS, ModelSpec, inspect_model, transpile
 from .errors import (
     CompilationError,
@@ -9,7 +10,6 @@ from .errors import (
 )
 from .parity import ParityReport, probe_inputs, verify_predictions
 
-__version__ = "0.2.0"
 
 __all__ = [
     "SUPPORTED_MODELS",

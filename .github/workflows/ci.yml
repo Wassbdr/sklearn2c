@@ -17,6 +17,7 @@ jobs:
           - { python: "3.11", sklearn: "1.5.*", os: ubuntu-latest }
           - { python: "3.12", sklearn: "1.7.*", os: ubuntu-latest }
           - { python: "3.12", sklearn: "1.9.*", os: ubuntu-latest }  # gcc 15 on ubuntu 26.04
+          - { python: "3.13", sklearn: "1.8.*", os: ubuntu-latest }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -37,9 +38,32 @@ jobs:
           python "$GITHUB_WORKSPACE/examples/train_fault_classifier.py"
           sklearn2c fault_tree.joblib -o fault_tree.c --verify
           sklearn2c fault_tree.joblib -o fault_tree.c --verify-data fault_test.csv
+          sklearn2c fault_tree.joblib -o fault_tree_q.c --quantize int8 --calibration fault_test.csv --verify
+
+  package:
+    name: sdist + wheel build, metadata check, install from the wheel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build
+        run: |
+          python -m pip install --upgrade pip build twine
+          python -m build
+          python -m twine check --strict dist/*
+      - name: Install the wheel in a clean environment and run it
+        run: |
+          python -m venv /tmp/venv
+          /tmp/venv/bin/pip install dist/*.whl
+          cd "$(mktemp -d)"
+          /tmp/venv/bin/sklearn2c --version
+          /tmp/venv/bin/python "$GITHUB_WORKSPACE/examples/train_fault_classifier.py"
+          /tmp/venv/bin/sklearn2c fault_tree.joblib -o fault_tree.c --verify
 
   cortex-m:
-    name: Cortex-M4 cross-compile + parity table
+    name: Cortex-M cross-compile, firmware in QEMU, parity table
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -48,8 +72,14 @@ jobs:
           python-version: "3.12"
       - name: Install
         run: |
-          sudo apt-get update -q && sudo apt-get install -y -q gcc-arm-none-eabi libnewlib-arm-none-eabi
+          sudo apt-get update -q
+          sudo apt-get install -y -q gcc-arm-none-eabi libnewlib-arm-none-eabi qemu-system-arm
           python -m pip install ".[test]"
+      - name: Tutorial firmware runs in QEMU and returns the scikit-learn labels (M0+, M4F, M7, int8)
+        run: |
+          cd examples/firmware
+          for core in m0plus m4f m7; do make check CORE=$core && make clean; done
+          make check CORE=m0plus TRAIN_ARGS="--quantize int8" && make clean
       - name: Build firmware for each example model
         run: |
           cd "$(mktemp -d)"
