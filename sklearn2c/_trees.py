@@ -270,50 +270,82 @@ def emit(spec: ModelSpec, model, p: str, pre, quant) -> str:
                                    lambda n: f"(SKLEARN2C_REAL){c_double(t.value[n, 0])}"))
         return "".join(out)
 
-    out.append(f"#define {P}_N_TREES {n_trees}\n\n")
+    out.append(f"#define {P}_N_TREES {n_trees}\n\n" + _NOINLINE)
+    TREE = "SKLEARN2C_NOINLINE static "
+    x = em.x
+
+    def tree_functions(ret, leaf_of):
+        for i, t in enumerate(trees):
+            out.append(TREE + em.function(f"{p}_tree_{i}", ret, t, leaf_of(i, t)) + "\n")
+
+    def total(typ, value_of, name, start):
+        """C statements leaving the sum of all trees in the local ``name``."""
+        tree_functions(typ, value_of)
+        return f"    {typ} {name} = {start};\n" + "\n".join(f"    {name} += {c};" for c in calls)
+
+    def tree_table():
+        names = ",\n    ".join(", ".join(f"{p}_tree_{i}" for i in range(s, min(s + 6, n_trees)))
+                               for s in range(0, n_trees, 6))
+        out.append(f"\nstatic uint32_t (*const {P}_TREES[{P}_N_TREES])({em.arg}) = {{\n    {names}\n}};\n")
 
     # ---- regressors: 32-bit fixed-point sum, one conversion ---------------
     if not spec.is_classifier:
         unit = _fixed_unit(trees, leaves, init, 1)
         div = n_trees if spec.family == "forest" else 1
-        for i, t in enumerate(trees):
-            out.append("static " + em.function(f"{p}_tree_{i}", "int32_t", t,
-                                               lambda n, t=t: str(int(round(t.value[n, 0] / unit)))) + "\n")
+        body = total("int32_t", lambda i, t: lambda n: str(int(round(t.value[n, 0] / unit))),
+                     "sum", str(int(round(init[0] / unit))))
         mean = "mean of the trees" if div > 1 else "initial value plus the sum of the trees"
-        adds = "\n".join(f"    acc += {c};" for c in calls)
         out.append(f"""/* {mean}, accumulated in fixed point: one step is {unit / div:.6g} */
 {sig_value} {{
-    int32_t acc = {int(round(init[0] / unit))};
-{adds}
-    return (SKLEARN2C_REAL)acc * (SKLEARN2C_REAL){c_double(unit / div)};
+{body}
+    return (SKLEARN2C_REAL)sum * (SKLEARN2C_REAL){c_double(unit / div)};
 }}
 """)
         return "".join(out)
 
     n_classes = spec.n_classes
+    exact_call = f"{p}_exact_index(x)"
+
     if spec.family == "forest":
         rows = [_class_rows(t) for t in trees]
         pure = all(np.all((r[ls] == 0.0) | (r[ls] == 1.0)) for r, ls in zip(rows, leaves))
         # ---- pure leaves: majority vote is exactly the mean of one-hot probabilities
         if pure:
-            for i, (t, r) in enumerate(zip(trees, rows)):
-                out.append("static " + em.function(f"{p}_tree_{i}", "uint32_t", t,
-                                                   lambda n, r=r: f"{int(np.argmax(r[n]))}u") + "\n")
+            bits = n_trees.bit_length()
+            packed = n_classes > 2 and n_classes * bits <= 32
             if n_classes == 2:
-                adds = "\n".join(f"    ones += {c};" for c in calls)
+                body = total("uint32_t", lambda i, t: lambda n, r=rows[i]: f"{int(np.argmax(r[n]))}u", "ones", "0u")
                 out.append(f"""/* every leaf is pure, so each tree votes for one class; ties go to class index 0 */
 {sig_index} {{
-    uint32_t ones = 0u;
-{adds}
+{body}
     return ((2u * ones) > {n_trees}u) ? 1 : 0;
 }}
 """)
+            elif packed:
+                body = total("uint32_t", lambda i, t: lambda n, r=rows[i]:
+                             f"0x{1 << (bits * int(np.argmax(r[n]))):x}u", "votes", "0u")
+                out.append(f"""/* Every leaf is pure, so each tree votes for one class. The {n_classes} counters share
+ * one word, {bits} bits each; ties go to the lowest index. */
+{sig_index} {{
+{body}
+    int32_t best = 0;
+    uint32_t top = votes & 0x{(1 << bits) - 1:x}u;
+    for (int32_t c = 1; c < {P}_N_CLASSES; c++) {{
+        uint32_t n = (votes >> ({bits}u * (uint32_t)c)) & 0x{(1 << bits) - 1:x}u;
+        if (n > top) {{
+            top = n;
+            best = c;
+        }}
+    }}
+    return best;
+}}
+""")
             else:
-                vt = uint_type(n_trees)
+                tree_functions("uint32_t", lambda i, t: lambda n, r=rows[i]: f"{int(np.argmax(r[n]))}u")
                 adds = "\n".join(f"    votes[{c}]++;" for c in calls)
                 out.append(f"""/* every leaf is pure, so each tree votes for one class; ties go to the lowest index */
 {sig_index} {{
-    {vt} votes[{P}_N_CLASSES] = {{0}};
+    {uint_type(n_trees)} votes[{P}_N_CLASSES] = {{0}};
 {adds}
 {_argmax_code('votes', f'{P}_N_CLASSES')}    return best;
 }}
@@ -322,50 +354,53 @@ def emit(spec: ModelSpec, model, p: str, pre, quant) -> str:
 
         # ---- mixed leaves: certified fixed-point soft vote ------------------
         table: dict[tuple, int] = {}
-        for i, (t, r, ls) in enumerate(zip(trees, rows, leaves)):
-            ids = {n: table.setdefault(tuple(r[n].tolist()), len(table)) for n in ls}
-            out.append("static " + em.function(f"{p}_tree_{i}", "uint32_t", t, lambda n, ids=ids: f"{ids[n]}u") + "\n")
+        ids = [{n: table.setdefault(tuple(r[n].tolist()), len(table)) for n in ls} for r, ls in zip(rows, leaves)]
         dist = np.array(list(table))
-        lt = uint_type(len(table) - 1)
-        out.append(f"/* {len(table)} distinct leaf distributions, in 1/32768 steps */\n")
-        out.append(c_array("uint16_t", f"{P}_LEAF_Q", [str(int(v)) for v in np.rint(dist * 32768).ravel()], 12))
-        accumulate = f"""    uint32_t q[{P}_N_CLASSES] = {{0u}};
-    for (uint32_t t = 0u; t < {P}_N_TREES; t++) {{
-        const uint16_t *row = &{P}_LEAF_Q[(uint32_t)leaf[t] * {P}_N_CLASSES];
-        for (uint32_t c = 0u; c < {P}_N_CLASSES; c++) {{
-            q[c] += row[c];
-        }}
-    }}
-{_argmax_code('q', f'{P}_N_CLASSES')}"""
-        fill = "\n".join(f"    leaf[{i}] = ({lt}){c};" for i, c in enumerate(calls))
-        if quant is not None:
+        # Class scores share one word when that leaves at least 8 fractional bits per tree.
+        need = n_trees.bit_length()
+        word = next((w for w in (32, 64) if min(15, w // n_classes - need) >= (10 if w == 32 else 8)), None)
+        if n_classes > SCALAR_MAX_CLASSES:
+            word = None
+        frac = min(15, word // n_classes - need) if word else 15
+        field = word // n_classes if word else 0
+        stride = 1 if word else n_classes
+        tree_functions("uint32_t", lambda i, t: lambda n, i=i: f"{ids[i][n] * stride}u")
+        steps = np.rint(dist * 2**frac).astype(np.int64)
+        if word:
+            out.append(f"/* {len(table)} distinct leaf distributions, in 1/{2**frac} steps, {field} bits per class in one\n"
+                       f" * word (class 0 lowest); the trees return the index of their row */\n")
+            packed = [sum(int(v) << (field * c) for c, v in enumerate(row)) for row in steps]
+            out.append(c_array(f"uint{word}_t", f"{P}_LEAF_Q", [f"0x{v:0{word // 4}x}u" for v in packed], 4))
+        else:
+            out.append(f"/* {len(table)} distinct leaf distributions, one row of {P}_N_CLASSES each, in 1/32768 steps;\n"
+                       " * the trees return the offset of their row */\n")
+            out.append(c_array("uint16_t", f"{P}_LEAF_Q", [str(int(v)) for v in steps.ravel()], 12))
+        margin = n_trees + 3
+        if quant is None:
+            if n_trees >= 1 << 20:  # pragma: no cover
+                raise UnsupportedModelError("forests of 2^20 or more trees are not supported")
+            out.append(f"/* the same rows as IEEE-754 binary64 bit patterns, for the exact path */\n")
+            out.append(c_array("uint64_t", f"{P}_LEAF_PROBA",
+                               [f"0x{int(np.float64(v).view(np.uint64)):016x}u" for v in dist.ravel()], 3))
+            tree_table()
+            out.append(EXACT_HELPERS.replace("PREFIX", p))
+            row_scale = f" * {P}_N_CLASSES" if word else ""
             out.append(f"""
-/* sum of the per-tree class distributions, first argmax */
-{sig_index} {{
-    {lt} leaf[{P}_N_TREES];
-{fill}
-{accumulate}    return best;
-}}
-""")
-            return "".join(out)
-        margin = n_trees + 2 + int(np.ceil(n_trees * n_trees * 2.0**-37))
-        out.append(c_array("double", f"{P}_LEAF_PROBA", [c_double(v) for v in dist.ravel()], 4))
-        out.append(f"""
 /* RandomForestClassifier.predict: sum the per-tree probabilities in tree order
- * (double), divide by the number of trees, take the first argmax. */
-static int32_t {p}_exact_index(const {lt} *leaf) {{
-    double acc[{P}_N_CLASSES] = {{0.0}};
+ * in binary64, divide by the number of trees, take the first argmax. */
+SKLEARN2C_NOINLINE static int32_t {p}_exact_index(const float *x) {{
+    uint64_t acc[{P}_N_CLASSES] = {{0u}};
     for (uint32_t t = 0u; t < {P}_N_TREES; t++) {{
-        const double *row = &{P}_LEAF_PROBA[(uint32_t)leaf[t] * {P}_N_CLASSES];
+        const uint64_t *row = &{P}_LEAF_PROBA[{P}_TREES[t](x){row_scale}];
         for (uint32_t c = 0u; c < {P}_N_CLASSES; c++) {{
-            acc[c] += row[c];
+            acc[c] = {p}_f64_add(acc[c], row[c]);
         }}
     }}
     int32_t best = 0;
-    double best_v = acc[0] / {P}_N_TREES;
+    uint64_t best_v = {p}_f64_div(acc[0], {P}_N_TREES);
     for (int32_t c = 1; c < {P}_N_CLASSES; c++) {{
-        double v = acc[c] / {P}_N_TREES;
-        if (v > best_v) {{
+        uint64_t v = {p}_f64_div(acc[c], {P}_N_TREES);
+        if (v > best_v) {{ /* non-negative binary64 values order like their bit patterns */
             best_v = v;
             best = c;
         }}
@@ -375,17 +410,19 @@ static int32_t {p}_exact_index(const {lt} *leaf) {{
 
 /* The integer sums are off by at most {n_trees}/2 steps each. A lead of more than
  * {margin} steps therefore fixes the argmax; closer calls are recomputed exactly. */
-{sig_index} {{
-    {lt} leaf[{P}_N_TREES];
-{fill}
-{accumulate}    for (int32_t c = 0; c < {P}_N_CLASSES; c++) {{
-        if ((c != best) && ((q[best] - q[c]) <= {margin}u)) {{
-            return {p}_exact_index(leaf);
-        }}
-    }}
-    return best;
-}}
 """)
+        else:
+            out.append("\n/* sum of the per-tree class distributions, first argmax */\n")
+        fallback = (margin, exact_call) if quant is None else None
+        if word:
+            mask = f"0x{(1 << field) - 1:x}u"
+            lines = [f"{sig_index} {{", f"    uint{word}_t acc = 0u;"]
+            lines += [f"    acc += {P}_LEAF_Q[{c}];" for c in calls]
+            lines += [f"    uint32_t s{c} = (uint32_t)(acc >> {field * c}u) & {mask};" for c in range(n_classes)]
+            out.append("\n".join(lines) + "\n" + _first_max(n_classes, "uint32_t", "u", fallback))
+        else:
+            out.append(_vote(sig_index, P, n_classes, "uint32_t", ["0u"] * n_classes, "u",
+                             [(list(range(n_classes)), c) for c in calls], f"{P}_LEAF_Q", fallback))
         return "".join(out)
 
     # ---- boosted classifiers -----------------------------------------------
@@ -397,86 +434,70 @@ static int32_t {p}_exact_index(const {lt} *leaf) {{
     qv = [np.rint(t.value[:, 0] / unit).astype(np.int64) for t in trees]
     qinit = [int(round(v / unit)) for v in init]
     per_score = -(-n_trees // k)
-
-    if quant is not None:
-        for i, t in enumerate(trees):
-            out.append("static " + em.function(f"{p}_tree_{i}", "int32_t", t, lambda n, i=i: str(int(qv[i][n]))) + "\n")
-        if k == 1:
-            adds = "\n".join(f"    s += {c};" for c in calls)
-            out.append(f"""/* raw score in steps of {unit:.6g} */
-{sig_index} {{
-    int32_t s = {qinit[0]};
-{adds}
-    return (s {positive}) ? 1 : 0;
-}}
-""")
-        else:
-            adds = "\n".join(f"    s[{i % k}] += {c};" for i, c in enumerate(calls))
-            out.append(f"""/* raw scores in steps of {unit:.6g} */
-{sig_index} {{
-    int32_t s[{P}_N_CLASSES] = {{{', '.join(map(str, qinit))}}};
-{adds}
-{_argmax_code('s', f'{P}_N_CLASSES')}    return best;
-}}
-""")
-        return "".join(out)
-
-    offsets, flat_q, flat_v = [], [], []
-    for i, (t, ls) in enumerate(zip(trees, leaves)):
-        ids = {n: j for j, n in enumerate(ls)}
-        offsets.append(len(flat_q))
-        flat_q.extend(int(qv[i][n]) for n in ls)
-        flat_v.extend(float(t.value[n, 0]) for n in ls)
-        out.append("static " + em.function(f"{p}_tree_{i}", "uint32_t", t, lambda n, ids=ids: f"{ids[n]}u") + "\n")
-    lt = uint_type(max(len(ls) for ls in leaves) - 1)
-    ot = uint_type(offsets[-1])
-    out.append(f"/* leaf values of all trees: 16-bit steps of {unit:.6g} for the fast path, double for the exact path */\n")
-    out.append(c_array("int16_t", f"{P}_LEAF_Q", [str(v) for v in flat_q], 12))
-    out.append(c_array("double", f"{P}_LEAF_VALUE", [c_double(v) for v in flat_v], 4))
-    out.append(c_array(ot, f"{P}_LEAF_OFFSET", [str(v) for v in offsets], 16))
     slack = int(np.ceil(per_score * per_score * 32767 * 2.0**-50)) + 2
     how = "GradientBoostingClassifier" if not hist else "HistGradientBoostingClassifier"
+
+    if quant is not None:
+        tree_functions("int32_t", lambda i, t: lambda n, i=i: str(int(qv[i][n])))
+        out.append(f"/* raw score{'s' if k > 1 else ''} in steps of {unit:.6g} */\n")
+    else:
+        offsets, flat_q, flat_v = [], [], []
+        ids = []
+        for i, (t, ls) in enumerate(zip(trees, leaves)):
+            ids.append({n: len(flat_q) + j for j, n in enumerate(ls)})
+            flat_q.extend(int(qv[i][n]) for n in ls)
+            flat_v.extend(float(t.value[n, 0]) for n in ls)
+        tree_functions("uint32_t", lambda i, t: lambda n, i=i: f"{ids[i][n]}u")
+        out.append(f"/* leaf values of all trees (the trees return an index into these):\n"
+                   f" * 16-bit steps of {unit:.6g} for the fast path, double for the exact path */\n")
+        out.append(c_array("int16_t", f"{P}_LEAF_Q", [str(v) for v in flat_q], 12))
+        out.append(c_array("double", f"{P}_LEAF_VALUE", [c_double(v) for v in flat_v], 4))
+        tree_table()
+
     if k == 1:
         margin = (n_trees + 1) // 2 + slack
-        adds = "\n".join(f"    l = {c};\n    leaf[{i}] = ({lt})l;\n    s += {P}_LEAF_Q[{offsets[i]}u + l];"
-                         for i, c in enumerate(calls))
-        out.append(f"""
+        if quant is not None:
+            adds = "\n".join(f"    s += {c};" for c in calls)
+            tail = f"    return (s {positive}) ? 1 : 0;"
+        else:
+            adds = "\n".join(f"    s += {P}_LEAF_Q[{c}];" for c in calls)
+            tail = f"""    if (s > {margin}) {{
+        return 1;
+    }}
+    if (s < -{margin}) {{
+        return 0;
+    }}
+    return {exact_call};"""
+            out.append(f"""
 /* {how}: raw score summed in double in boosting order */
-static int32_t {p}_exact_index(const {lt} *leaf) {{
+SKLEARN2C_NOINLINE static int32_t {p}_exact_index(const float *x) {{
     double s = {c_double(init[0])};
     for (uint32_t t = 0u; t < {P}_N_TREES; t++) {{
-        s += {P}_LEAF_VALUE[(uint32_t){P}_LEAF_OFFSET[t] + leaf[t]];
+        s += {P}_LEAF_VALUE[{P}_TREES[t](x)];
     }}
     return (s {positive}.0) ? 1 : 0;
 }}
 
 /* The integer score is off by less than {margin} steps, so a larger magnitude
  * fixes the sign; closer calls are recomputed exactly. */
-{sig_index} {{
-    {lt} leaf[{P}_N_TREES];
+""")
+        out.append(f"""{sig_index} {{
     int32_t s = {qinit[0]};
-    uint32_t l;
 {adds}
-    if (s > {margin}) {{
-        return 1;
-    }}
-    if (s < -{margin}) {{
-        return 0;
-    }}
-    return {p}_exact_index(leaf);
+{tail}
 }}
 """)
-    else:
-        margin = 2 * ((per_score + 1) // 2 + slack)
-        adds = "\n".join(f"    l = {c};\n    leaf[{i}] = ({lt})l;\n    s[{i % k}] += {P}_LEAF_Q[{offsets[i]}u + l];"
-                         for i, c in enumerate(calls))
+        return "".join(out)
+
+    margin = 2 * ((per_score + 1) // 2 + slack)
+    if quant is None:
         out.append(f"""
 /* {how}: raw scores summed in double in boosting order, first argmax */
-static int32_t {p}_exact_index(const {lt} *leaf) {{
+SKLEARN2C_NOINLINE static int32_t {p}_exact_index(const float *x) {{
     double s[{P}_N_CLASSES] = {{{', '.join(c_double(v) for v in init)}}};
     uint32_t c = 0u;
     for (uint32_t t = 0u; t < {P}_N_TREES; t++) {{
-        s[c] += {P}_LEAF_VALUE[(uint32_t){P}_LEAF_OFFSET[t] + leaf[t]];
+        s[c] += {P}_LEAF_VALUE[{P}_TREES[t](x)];
         c = ((c + 1u) == {P}_N_CLASSES) ? 0u : (c + 1u);
     }}
 {_argmax_code('s', f'{P}_N_CLASSES')}    return best;
@@ -484,17 +505,152 @@ static int32_t {p}_exact_index(const {lt} *leaf) {{
 
 /* Two integer scores are each off by less than {margin // 2} steps, so a lead of more
  * than {margin} fixes the argmax; closer calls are recomputed exactly. */
-{sig_index} {{
-    {lt} leaf[{P}_N_TREES];
-    int32_t s[{P}_N_CLASSES] = {{{', '.join(map(str, qinit))}}};
-    uint32_t l;
-{adds}
-{_argmax_code('s', f'{P}_N_CLASSES')}    for (int32_t c = 0; c < {P}_N_CLASSES; c++) {{
-        if ((c != best) && ((s[best] - s[c]) <= {margin})) {{
-            return {p}_exact_index(leaf);
-        }}
-    }}
-    return best;
-}}
 """)
+    out.append(_vote(sig_index, P, k, "int32_t", [str(v) for v in qinit], "",
+                     [([i % k], c) for i, c in enumerate(calls)], f"{P}_LEAF_Q" if quant is None else None,
+                     (margin, exact_call) if quant is None else None))
     return "".join(out)
+
+
+# Round-to-nearest-even binary64 arithmetic on bit patterns, for values that are zero
+# or positive and normal. Integer only: no FPU, no soft-float library.
+EXACT_HELPERS = """
+#define PREFIX_F64_ONE (UINT64_C(1) << 52)
+
+/* a + b */
+static uint64_t PREFIX_f64_add(uint64_t a, uint64_t b) {
+    uint64_t hi = (a > b) ? a : b;
+    uint64_t lo = (a > b) ? b : a;
+    if (lo == 0u) {
+        return hi;
+    }
+    uint32_t e = (uint32_t)(hi >> 52);
+    uint32_t d = e - (uint32_t)(lo >> 52);
+    /* 53-bit significands with three extra bits: guard, round, sticky */
+    uint64_t m = ((hi & (PREFIX_F64_ONE - 1u)) | PREFIX_F64_ONE) << 3;
+    uint64_t n = ((lo & (PREFIX_F64_ONE - 1u)) | PREFIX_F64_ONE) << 3;
+    if (d >= 56u) {
+        n = 1u;
+    } else if (d > 0u) {
+        uint64_t lost = n & ((UINT64_C(1) << d) - 1u);
+        n = (n >> d) | ((lost != 0u) ? 1u : 0u);
+    }
+    m += n;
+    if ((m >> 56) != 0u) {
+        m = (m >> 1) | (m & 1u);
+        e++;
+    }
+    uint32_t tail = (uint32_t)m & 7u;
+    m >>= 3;
+    if ((tail > 4u) || ((tail == 4u) && ((m & 1u) != 0u))) {
+        m++;
+        if ((m >> 53) != 0u) {
+            m >>= 1;
+            e++;
+        }
+    }
+    return ((uint64_t)e << 52) | (m & (PREFIX_F64_ONE - 1u));
+}
+
+/* a / n for an integer 1 <= n < 2^20, by long division */
+static uint64_t PREFIX_f64_div(uint64_t a, uint32_t n) {
+    if (a == 0u) {
+        return 0u;
+    }
+    uint32_t e = (uint32_t)(a >> 52) + 2u;
+    uint64_t m = (a & (PREFIX_F64_ONE - 1u)) | PREFIX_F64_ONE;
+    uint64_t q = 0u;
+    uint32_t r = 0u;
+    for (int32_t i = 52; i >= 0; i--) {
+        r = (r << 1) | ((uint32_t)(m >> (uint32_t)i) & 1u);
+        q <<= 1;
+        if (r >= n) {
+            r -= n;
+            q |= 1u;
+        }
+    }
+    while ((q >> 54) == 0u) { /* extend to 55 quotient bits: 53 plus guard and round */
+        r <<= 1;
+        q <<= 1;
+        e--;
+        if (r >= n) {
+            r -= n;
+            q |= 1u;
+        }
+    }
+    uint32_t tail = (uint32_t)q & 3u;
+    q >>= 2;
+    if ((tail == 3u) || ((tail == 2u) && ((r != 0u) || ((q & 1u) != 0u)))) {
+        q++;
+        if ((q >> 53) != 0u) {
+            q >>= 1;
+            e++;
+        }
+    }
+    return ((uint64_t)e << 52) | (q & (PREFIX_F64_ONE - 1u));
+}
+"""
+
+_NOINLINE = """\
+/* One function per tree keeps the stack of a prediction to a few words. Define
+ * SKLEARN2C_NOINLINE as empty to let the compiler merge them: faster, more stack. */
+#ifndef SKLEARN2C_NOINLINE
+#if defined(__GNUC__)
+#define SKLEARN2C_NOINLINE __attribute__((noinline))
+#else
+#define SKLEARN2C_NOINLINE
+#endif
+#endif
+
+"""
+
+SCALAR_MAX_CLASSES = 4  # up to here the class scores are separate locals, which stay in registers
+
+
+def _first_max(n: int, typ: str, suffix: str, fallback) -> str:
+    """Tail of a function: first argmax of the locals ``s0..``, close calls deferred to ``fallback``."""
+    lines = ["    int32_t best = 0;", f"    {typ} top = s0;"]
+    for c in range(1, n):
+        lines += [f"    if (s{c} > top) {{", f"        top = s{c};", f"        best = {c};", "    }"]
+    if fallback:
+        margin, call = fallback
+        close = " ||\n        ".join(f"((best != {c}) && ((top - s{c}) <= {margin}{suffix}))" for c in range(n))
+        lines += [f"    if ({close}) {{", f"        return {call};", "    }"]
+    lines += ["    return best;", "}", ""]
+    return "\n".join(lines)
+
+
+def _vote(sig: str, P: str, n: int, typ: str, init: list, suffix: str, terms, table, fallback) -> str:
+    """Accumulate per-class scores, take the first argmax, optionally defer close calls.
+
+    ``terms`` is ``[(classes, call)]``: with a ``table`` the call returns the offset of
+    the values for ``classes`` in it, without one it returns the value itself."""
+    scalar = n <= SCALAR_MAX_CLASSES
+    at = (lambda c: f"s{c}") if scalar else (lambda c: f"s[{c}]")
+    lines = [f"{sig} {{"]
+    if scalar:
+        lines += [f"    {typ} s{c} = {init[c]};" for c in range(n)]
+    else:
+        lines.append(f"    {typ} s[{P}_N_CLASSES] = {{{', '.join(init)}}};")
+    if table and any(len(classes) > 1 for classes, _ in terms):
+        lines.append("    uint32_t row;")
+    for classes, call in terms:
+        if not table:
+            lines.append(f"    {at(classes[0])} += {call};")
+        elif len(classes) == 1:
+            lines.append(f"    {at(classes[0])} += {table}[{call}];")
+        else:
+            lines.append(f"    row = {call};")
+            lines += [f"    {at(c)} += {table}[row + {j}u];" for j, c in enumerate(classes)]
+    if scalar:
+        return "\n".join(lines) + "\n" + _first_max(n, typ, suffix, fallback)
+    lines.append("    int32_t best = 0;")
+    lines += [f"    for (int32_t c = 1; c < {P}_N_CLASSES; c++) {{", "        if (s[c] > s[best]) {",
+              "            best = c;", "        }", "    }"]
+    if fallback:
+        margin, call = fallback
+        lines += [f"    for (int32_t c = 0; c < {P}_N_CLASSES; c++) {{",
+                  f"        if ((c != best) && ((s[best] - s[c]) <= {margin}{suffix})) {{",
+                  f"            return {call};", "        }", "    }"]
+    lines += ["    return best;", "}", ""]
+    return "\n".join(lines)

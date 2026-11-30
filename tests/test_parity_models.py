@@ -150,3 +150,16 @@ def test_linear_label_matches_exact_sign_beyond_rounding_bound(real):
     far = r > linear_rounding_bound(8, real)
     assert far.sum() > 300
     np.testing.assert_array_equal(lib.predict(P)[far], model.classes_[(z[far] > 0).astype(int)])
+
+
+@pytest.mark.parametrize("n_estimators", [2, 3, 4, 6, 40])
+@pytest.mark.parametrize("n_classes", [2, 3, 4, 6])
+def test_forest_near_ties_take_the_exact_path(n_estimators, n_classes):
+    """Few shallow trees on few samples: many inputs have tied or nearly tied class sums."""
+    rng = np.random.default_rng(n_estimators * 10 + n_classes)
+    X = rng.normal(size=(90, 4)).astype(np.float32)
+    y = rng.integers(0, n_classes, 90)
+    model = ensemble.RandomForestClassifier(n_estimators, max_depth=3, random_state=0).fit(X, y)
+    probes = rng.normal(size=(3000, 4)).astype(np.float32)
+    report = verify_predictions(model, X=probes)
+    assert report.ok, report
