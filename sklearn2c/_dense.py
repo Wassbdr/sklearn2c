@@ -79,6 +79,20 @@ int32_t {p}_predict_index{q}({arg}) {{
 """
 
 
+_UNROLL = """
+/* With a hardware FPU the loop counter costs as much as the multiply-add, so the dot
+ * product is unrolled by 16 there. Define SKLEARN2C_UNROLL as 0 or 1 to choose. */
+#ifndef SKLEARN2C_UNROLL
+#if defined(__ARM_FP) || defined(__SSE2__)
+#define SKLEARN2C_UNROLL 1
+#else
+#define SKLEARN2C_UNROLL 0
+#endif
+#endif
+
+"""
+
+
 def _emit_linear(spec: ModelSpec, layers, p: str) -> str:
     P = p.upper()
     (w, b), = layers
@@ -98,17 +112,29 @@ void {p}_decision_function(const float *x, SKLEARN2C_REAL *scores) {{
 }}
 """)
     else:
+        out.append(_UNROLL)
+        steps = "\n".join(f"            z += w[{i}] * (SKLEARN2C_REAL)in[{i}];" for i in range(16))
         out.append(c_array("SKLEARN2C_REAL", f"{P}_INTERCEPT", [c_double(v) for v in b], 4))
         out.append(c_array("SKLEARN2C_REAL", f"{P}_COEF", [c_double(v) for v in w.ravel()], 4))
         out.append(f"""
 /* scores[r] = intercept[r] + sum_i coef[r][i] * x[i]  (sklearn's decision_function) */
 void {p}_decision_function(const float *x, SKLEARN2C_REAL *scores) {{
-    uint32_t k = 0u;
+    const SKLEARN2C_REAL *w = {P}_COEF;
     for (uint32_t r = 0u; r < {P}_N_SCORES; r++) {{
+        const float *in = x;
         SKLEARN2C_REAL z = {P}_INTERCEPT[r];
-        for (uint32_t i = 0u; i < {P}_N_FEATURES; i++) {{
-            z += {P}_COEF[k] * (SKLEARN2C_REAL)x[i];
-            k++;
+        uint32_t n = {P}_N_FEATURES;
+#if SKLEARN2C_UNROLL
+        for (; n >= 16u; n -= 16u) {{ /* same order of additions as the plain loop */
+{steps}
+            w += 16;
+            in += 16;
+        }}
+#endif
+        for (; n > 0u; n--) {{
+            z += *w * (SKLEARN2C_REAL)*in;
+            w++;
+            in++;
         }}
         scores[r] = z;
     }}

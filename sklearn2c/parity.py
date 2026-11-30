@@ -8,6 +8,7 @@ from fractions import Fraction
 import numpy as np
 
 from .codegen import inspect_model, transpile
+from ._trees import majority_vote_predict
 from .native import compile_shared
 
 # Published regression tolerance:  |c - sk| <= REG_RTOL * max(1, |sk|, S)
@@ -75,6 +76,12 @@ def probe_inputs(model, n_random: int = 1000, seed: int = 0, X_ref=None, max_bou
             on[i, f] = le
             above[i, f] = np.nextafter(le, np.float32(np.inf), dtype=np.float32)
         rows += [on, above]
+    if spec.name.startswith("HistGradientBoosting"):  # missing values, with either sign bit
+        gaps = (lo - 0.1 * span + rng.random((n_random // 4, spec.n_features)) * 1.2 * span).astype(np.float32)
+        nan = np.array([0x7FC00000, 0xFFC00000], dtype=np.uint32).view(np.float32)
+        hit = rng.random(gaps.shape) < max(0.2, 1.0 / spec.n_features)
+        gaps[hit] = nan[rng.integers(0, 2, int(hit.sum()))]
+        rows.append(gaps)
     return np.concatenate(rows).astype(np.float32)
 
 
@@ -142,7 +149,8 @@ def regression_tolerance(model, X, expected) -> np.ndarray:
 
 def verify_predictions(model, c_source: str | None = None, X=None, *, prefix: str = "model",
                        cc: str | None = None, cflags: tuple[str, ...] = ("-O2",), seed: int = 0,
-                       compiled=None, quantize: str | None = None, calibration=None) -> ParityReport:
+                       compiled=None, quantize: str | None = None, calibration=None,
+                       vote: str = "exact") -> ParityReport:
     """Compile the generated C, run it on X and compare with ``model.predict``.
 
     ``X`` defaults to :func:`probe_inputs`. Inputs are rounded to float32 (the
@@ -150,20 +158,24 @@ def verify_predictions(model, c_source: str | None = None, X=None, *, prefix: st
 
     With ``quantize`` the report counts disagreements of the fixed-point code; they
     are expected and ``report.exact`` is False.
+
+    With ``vote="majority"`` the reference is :func:`majority_vote_predict`, not
+    ``model.predict``; the two differ on forests whose leaves hold several classes.
     """
     spec = inspect_model(model)
     if c_source is None:
-        c_source = transpile(model, prefix=prefix, quantize=quantize, calibration=calibration)
+        c_source = transpile(model, prefix=prefix, quantize=quantize, calibration=calibration, vote=vote)
     X = probe_inputs(model, seed=seed) if X is None else np.asarray(X, dtype=np.float32)
     lib = compiled or compile_shared(c_source, prefix=prefix, is_classifier=spec.is_classifier,
                                      n_features=spec.n_features, cc=cc, cflags=cflags)
     got = lib.predict(X)
-    expected = model.predict(X)
+    expected = majority_vote_predict(model, X) if vote == "majority" else model.predict(X)
 
     if spec.is_classifier:
         bad = np.flatnonzero(np.asarray(expected) != got)
         return ParityReport(spec.description, True, len(X), int(bad.size), exact=quantize is None,
-                            tolerance="exact label match" if quantize is None else f"{quantize} fixed point",
+                            tolerance=("exact label match" + (" with the majority-vote reference" if vote == "majority" else ""))
+                            if quantize is None else f"{quantize} fixed point",
                             mismatches=[(int(i), expected[i].item(), int(got[i])) for i in bad[:10]])
 
     expected = np.asarray(expected, dtype=np.float64).ravel()

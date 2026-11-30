@@ -25,6 +25,7 @@ from .errors import UnsupportedModelError
 
 FLT_MAX_KEY = 0x7F7FFFFF
 NEVER, SPLIT, ALWAYS = -1, 0, 1
+NAN_ONLY = 2  # the split only separates NaN from the rest
 
 
 @dataclass
@@ -36,6 +37,7 @@ class Tree:
     value: np.ndarray  # (n_nodes, n_values) float64
     cut: np.ndarray = None  # float32 (float mode) or int level (quantized)
     state: np.ndarray = None  # NEVER / SPLIT / ALWAYS go left
+    nan_left: np.ndarray = None  # where NaN goes, for models that route missing values
 
 
 def _sk_tree(t) -> Tree:
@@ -49,7 +51,7 @@ def _hgb_tree(predictor) -> Tree:
     leaf = n["is_leaf"].astype(bool)
     return Tree(n["feature_idx"].astype(np.int64), n["num_threshold"].astype(np.float64),
                 np.where(leaf, -1, n["left"].astype(np.int64)), np.where(leaf, -1, n["right"].astype(np.int64)),
-                n["value"].astype(np.float64)[:, None])
+                n["value"].astype(np.float64)[:, None], nan_left=n["missing_go_to_left"].astype(bool))
 
 
 def extract(spec: ModelSpec, model):
@@ -122,6 +124,11 @@ def resolve_splits(trees, dtype, pre, quant) -> None:
         t.cut = np.zeros(len(t.feature), dtype=cut.dtype)
         t.state = np.zeros(len(t.feature), dtype=np.int64)
         t.cut[inner], t.state[inner] = cut, state
+        if quant is not None:
+            t.nan_left = None  # fixed-point inputs have no NaN
+        elif t.nan_left is not None:
+            # "x <= inf" with NaN going right, or "x <= -inf" with NaN going left, is a test for NaN
+            t.state[(t.left != -1) & (((t.state == ALWAYS) & ~t.nan_left) | ((t.state == NEVER) & t.nan_left))] = NAN_ONLY
 
 
 def split_cuts(model):
@@ -141,12 +148,25 @@ def split_cuts(model):
     return out
 
 
-def _helpers(p: str) -> str:
+_NAN = """\
+/* Missing values: a NaN input follows the side the fitted split chose for it, as in
+ * scikit-learn. Define SKLEARN2C_FINITE_INPUTS when no input can be NaN: the tests go away. */
+#ifdef SKLEARN2C_FINITE_INPUTS
+#define PREFIX_IS_NAN(x, i) (0)
+#else
+#define PREFIX_IS_NAN(x, i) (((uint32_t)prefix_bits((x), (i)) & 0x7fffffffu) > 0x7f800000u)
+#endif
+
+"""
+
+
+def _helpers(p: str, nan: bool = False) -> str:
+    tail = _NAN.replace("PREFIX", p.upper()).replace("prefix", p) if nan else ""
     return f"""\
 /* Splits compare IEEE-754 binary32 bit patterns, which needs no FPU:
  *   x <= t with t >= 0  <=>  (int32_t)bits(x)  <= (int32_t)bits(t)
  *   x <= t with t <  0  <=>  (uint32_t)bits(x) >= (uint32_t)bits(t)
- * Inputs must not be NaN. */
+ * {"NaN inputs are handled apart, see below." if nan else "Inputs must not be NaN."} */
 typedef char {p}_assert_float_is_binary32[(sizeof(float) == 4u) ? 1 : -1];
 
 static inline int32_t {p}_bits(const float *x, uint32_t i) {{
@@ -163,7 +183,7 @@ static inline int32_t {p}_le_neg(const float *x, uint32_t i, uint32_t t_bits) {{
     return (uint32_t){p}_bits(x, i) >= t_bits;
 }}
 
-"""
+"""+ tail
 
 
 class _Emitter:
@@ -176,10 +196,19 @@ class _Emitter:
         f = int(t.feature[node])
         if self.quant is not None:
             return f"if (xq[{f}] <= {int(t.cut[node])}) {{"
+        nan = f"{self.p.upper()}_IS_NAN(x, {f}u)"
+        if t.state[node] == NAN_ONLY:
+            return f"if ({nan}) {{" if t.nan_left[node] else f"if (!{nan}) {{"
         cut = np.float32(t.cut[node])
         bits = int(cut.view(np.uint32))
         fn = f"{self.p}_le_neg" if bits & 0x80000000 else f"{self.p}_le"
-        return f"if ({fn}(x, {f}u, 0x{bits:08x}{'u' if bits & 0x80000000 else ''})) {{ /* x[{f}] <= {c_float(cut)[:-1]} */"
+        test = f"{fn}(x, {f}u, 0x{bits:08x}{'u' if bits & 0x80000000 else ''})"
+        note = f"/* x[{f}] <= {c_float(cut)[:-1]} */"
+        if t.nan_left is None:
+            return f"if ({test}) {{ {note}"
+        if t.nan_left[node]:
+            return f"if ({test} || {nan}) {{ {note[:-3]}, or NaN */"
+        return f"if ({test} && !{nan}) {{ {note}"
 
     def leaves(self, t: Tree) -> list[int]:
         """Reachable leaves in emission order."""
@@ -205,7 +234,7 @@ class _Emitter:
             if node < 0:
                 lines.append(pad + tail)
                 continue
-            while t.left[node] != -1 and t.state[node] != SPLIT:
+            while t.left[node] != -1 and t.state[node] in (ALWAYS, NEVER):
                 node = int(t.left[node] if t.state[node] == ALWAYS else t.right[node])
             if t.left[node] == -1:
                 lines.append(f"{pad}return {leaf(node)};")
@@ -263,7 +292,7 @@ def _fixed_unit(trees, leaves, init, n_groups: int) -> float:
     return bound / (2**31 - 2 - len(trees)) if bound > 0 else 1.0
 
 
-def emit(spec: ModelSpec, model, p: str, pre, quant) -> str:
+def emit(spec: ModelSpec, model, p: str, pre, quant, vote: str = "exact") -> str:
     P = p.upper()
     trees, k, init, dtype = extract(spec, model)
     resolve_splits(trees, dtype, pre, quant)
@@ -271,7 +300,7 @@ def emit(spec: ModelSpec, model, p: str, pre, quant) -> str:
     leaves = [em.leaves(t) for t in trees]
     n_trees = len(trees)
     q = "_q" if quant is not None else ""
-    out = [_helpers(p)] if quant is None else []
+    out = [_helpers(p, trees[0].nan_left is not None)] if quant is None else []
     sig_index = f"int32_t {p}_predict_index{q}({em.arg})"
     sig_value = f"SKLEARN2C_REAL {p}_predict{q}({em.arg})"
     calls = [f"{p}_tree_{i}({em.x})" for i in range(n_trees)]
@@ -324,6 +353,10 @@ def emit(spec: ModelSpec, model, p: str, pre, quant) -> str:
 
     if spec.family == "forest":
         rows = [_class_rows(t) for t in trees]
+        if vote == "majority":
+            # Each tree votes for its leaf's first argmax class (emlearn and micromlgen semantics).
+            # This is not RandomForestClassifier.predict when leaves hold several classes.
+            rows = [np.eye(n_classes)[np.argmax(r, axis=1)] for r in rows]
         pure = all(np.all((r[ls] == 0.0) | (r[ls] == 1.0)) for r, ls in zip(rows, leaves))
         # ---- pure leaves: majority vote is exactly the mean of one-hot probabilities
         if pure:
@@ -379,10 +412,26 @@ def emit(spec: ModelSpec, model, p: str, pre, quant) -> str:
             word = None
         frac = min(15, word // n_classes - need) if word else 15
         field = word // n_classes if word else 0
-        stride = 1 if word else n_classes
+        counts = _leaf_counts(dist) if quant is None else None
+        compact = counts is not None and not word  # one small table serves both paths
+        stride = 1 if (word or compact) else n_classes
         tree_functions("uint32_t", lambda i, t: lambda n, i=i: f"{ids[i][n] * stride}u")
         steps = np.rint(dist * 2**frac).astype(np.int64)
-        if word:
+        margin = n_trees + 3
+        if counts is not None:
+            ctype = uint_type(int(counts.max()))
+            t_max = int(counts.sum(axis=1).max())
+        if compact:
+            # s[c] sums count * round(2^F / total): each term is off by at most count / 2 steps
+            F = min(24, 31 - n_trees.bit_length())
+            margin = n_trees * t_max + 3
+            out.append(f"/* {len(table)} distinct leaf distributions as class counts: P(class) = count / sum of the row.\n"
+                       f" * The trees return the index of their row. */\n")
+            out.append(c_array(ctype, f"{P}_LEAF_N", [str(int(v)) for v in counts.ravel()], 16))
+            out.append(f"/* round(2^{F} / sum of the row): one multiply turns a count into a probability in 2^-{F} steps */\n")
+            out.append(c_array("uint32_t", f"{P}_LEAF_R",
+                               [str(int(round(2**F / int(t)))) for t in counts.sum(axis=1)], 8))
+        elif word:
             out.append(f"/* {len(table)} distinct leaf distributions, in 1/{2**frac} steps, {field} bits per class in one\n"
                        f" * word (class 0 lowest); the trees return the index of their row */\n")
             packed = [sum(int(v) << (field * c) for c, v in enumerate(row)) for row in steps]
@@ -391,26 +440,43 @@ def emit(spec: ModelSpec, model, p: str, pre, quant) -> str:
             out.append(f"/* {len(table)} distinct leaf distributions, one row of {P}_N_CLASSES each, in 1/32768 steps;\n"
                        " * the trees return the offset of their row */\n")
             out.append(c_array("uint16_t", f"{P}_LEAF_Q", [str(int(v)) for v in steps.ravel()], 12))
-        margin = n_trees + 3
         if quant is None:
             if n_trees >= 1 << 20:  # pragma: no cover
                 raise UnsupportedModelError("forests of 2^20 or more trees are not supported")
-            out.append(f"/* the same rows as IEEE-754 binary64 bit patterns, for the exact path */\n")
-            out.append(c_array("uint64_t", f"{P}_LEAF_PROBA",
-                               [f"0x{int(np.float64(v).view(np.uint64)):016x}u" for v in dist.ravel()], 3))
+            if counts is None:
+                out.append(f"/* the same rows as IEEE-754 binary64 bit patterns, for the exact path */\n")
+                out.append(c_array("uint64_t", f"{P}_LEAF_PROBA",
+                                   [f"0x{int(np.float64(v).view(np.uint64)):016x}u" for v in dist.ravel()], 3))
+                row_scale = f" * {P}_N_CLASSES" if word else ""
+                add_row = f"""        const uint64_t *row = &{P}_LEAF_PROBA[{P}_TREES[t](x){row_scale}];
+        for (uint32_t c = 0u; c < {P}_N_CLASSES; c++) {{
+            acc[c] = {p}_f64_add(acc[c], row[c]);
+        }}"""
+            else:
+                if not compact:
+                    out.append(f"/* the same rows as class counts, for the exact path: P(class) = count / sum of the row */\n")
+                    out.append(c_array(ctype, f"{P}_LEAF_N", [str(int(v)) for v in counts.ravel()], 16))
+                add_row = f"""        const {ctype} *row = &{P}_LEAF_N[{P}_TREES[t](x) * {P}_N_CLASSES];
+        uint32_t total = 0u;
+        for (uint32_t c = 0u; c < {P}_N_CLASSES; c++) {{
+            total += row[c];
+        }}
+        for (uint32_t c = 0u; c < {P}_N_CLASSES; c++) {{
+            if (row[c] != 0u) {{ /* the binary64 quotient is what the fitted tree stores */
+                acc[c] = {p}_f64_add(acc[c], {p}_f64_div({p}_f64_from_u32(row[c]), total));
+            }}
+        }}"""
             tree_table()
             out.append(EXACT_HELPERS.replace("PREFIX", p))
-            row_scale = f" * {P}_N_CLASSES" if word else ""
+            if counts is not None:
+                out.append(F64_FROM_U32.replace("PREFIX", p))
             out.append(f"""
 /* RandomForestClassifier.predict: sum the per-tree probabilities in tree order
  * in binary64, divide by the number of trees, take the first argmax. */
 SKLEARN2C_NOINLINE static int32_t {p}_exact_index(const float *x) {{
     uint64_t acc[{P}_N_CLASSES] = {{0u}};
     for (uint32_t t = 0u; t < {P}_N_TREES; t++) {{
-        const uint64_t *row = &{P}_LEAF_PROBA[{P}_TREES[t](x){row_scale}];
-        for (uint32_t c = 0u; c < {P}_N_CLASSES; c++) {{
-            acc[c] = {p}_f64_add(acc[c], row[c]);
-        }}
+{add_row}
     }}
     int32_t best = 0;
     uint64_t best_v = {p}_f64_div(acc[0], {P}_N_TREES);
@@ -424,13 +490,23 @@ SKLEARN2C_NOINLINE static int32_t {p}_exact_index(const float *x) {{
     return best;
 }}
 
-/* The integer sums are off by at most {n_trees}/2 steps each. A lead of more than
+/* The integer sums are off by at most {(margin - 3) // 2} steps each. A lead of more than
  * {margin} steps therefore fixes the argmax; closer calls are recomputed exactly. */
 """)
         else:
             out.append("\n/* sum of the per-tree class distributions, first argmax */\n")
         fallback = (margin, exact_call) if quant is None else None
-        if word:
+        if compact:
+            lines = [f"{sig_index} {{", f"    uint32_t s[{P}_N_CLASSES] = {{0u}};",
+                     f"    for (uint32_t t = 0u; t < {P}_N_TREES; t++) {{",
+                     f"        uint32_t leaf = {P}_TREES[t](x);",
+                     f"        const {ctype} *row = &{P}_LEAF_N[leaf * {P}_N_CLASSES];",
+                     f"        uint32_t r = {P}_LEAF_R[leaf];",
+                     *([f"        s[{c}] += (uint32_t)row[{c}] * r;" for c in range(n_classes)] if n_classes <= 16 else
+                       [f"        for (uint32_t c = 0u; c < {P}_N_CLASSES; c++) {{",
+                        "            s[c] += (uint32_t)row[c] * r;", "        }"]), "    }"]
+            out.append("\n".join(lines) + "\n" + _argmax_tail(P, "u", fallback))
+        elif word:
             mask = f"0x{(1 << field) - 1:x}u"
             lines = [f"{sig_index} {{", f"    uint{word}_t acc = 0u;"]
             lines += [f"    acc += {P}_LEAF_Q[{c}];" for c in calls]
@@ -607,6 +683,38 @@ static uint64_t PREFIX_f64_div(uint64_t a, uint32_t n) {
 }
 """
 
+F64_FROM_U32 = """
+/* an integer 1 <= v < 2^32 as binary64 */
+static uint64_t PREFIX_f64_from_u32(uint32_t v) {
+    uint32_t e = 1023u + 31u;
+    uint32_t m = v;
+    while ((m & 0x80000000u) == 0u) {
+        m <<= 1;
+        e--;
+    }
+    return ((uint64_t)e << 52) | ((uint64_t)(m & 0x7fffffffu) << 21);
+}
+"""
+
+
+def _leaf_counts(dist: np.ndarray):
+    """Integer class counts whose binary64 quotient count / row sum is each stored
+    probability bit for bit, or None when a row has no such form (fractional weights)."""
+    from fractions import Fraction
+    from math import lcm
+
+    out = np.zeros(dist.shape, dtype=np.int64)
+    for i, row in enumerate(dist):
+        fr = [Fraction(float(v)).limit_denominator(1 << 16) for v in row]
+        total = lcm(*(f.denominator for f in fr))
+        if total >= 1 << 16:
+            return None
+        out[i] = [int(f * total) for f in fr]
+    if not np.array_equal(out / out.sum(axis=1, keepdims=True), dist):
+        return None
+    return out
+
+
 _NOINLINE = """\
 /* One function per tree keeps the stack of a prediction to a few words. Define
  * SKLEARN2C_NOINLINE as empty to let the compiler merge them: faster, more stack. */
@@ -660,7 +768,12 @@ def _vote(sig: str, P: str, n: int, typ: str, init: list, suffix: str, terms, ta
             lines += [f"    {at(c)} += {table}[row + {j}u];" for j, c in enumerate(classes)]
     if scalar:
         return "\n".join(lines) + "\n" + _first_max(n, typ, suffix, fallback)
-    lines.append("    int32_t best = 0;")
+    return "\n".join(lines) + "\n" + _argmax_tail(P, suffix, fallback)
+
+
+def _argmax_tail(P: str, suffix: str, fallback) -> str:
+    """Tail of a function: first argmax of the array ``s``, close calls deferred to ``fallback``."""
+    lines = ["    int32_t best = 0;"]
     lines += [f"    for (int32_t c = 1; c < {P}_N_CLASSES; c++) {{", "        if (s[c] > s[best]) {",
               "            best = c;", "        }", "    }"]
     if fallback:
@@ -670,3 +783,18 @@ def _vote(sig: str, P: str, n: int, typ: str, init: list, suffix: str, terms, ta
                   f"            return {call};", "        }", "    }"]
     lines += ["    return best;", "}", ""]
     return "\n".join(lines)
+
+
+def majority_vote_predict(model, X) -> np.ndarray:
+    """Labels of a forest classifier under ``vote="majority"``: every tree votes for the
+    first argmax class of its leaf, ties go to the lowest class index."""
+    X = np.asarray(X, dtype=np.float32)
+    pipeline = hasattr(model, "steps")
+    final = model.steps[-1][1] if pipeline else model
+    Xt = model[:-1].transform(X) if pipeline and len(model.steps) > 1 else X
+    votes = np.zeros((len(X), len(final.classes_)), dtype=np.int64)
+    rows = np.arange(len(X))
+    for est in final.estimators_:
+        leaf = est.apply(Xt)
+        np.add.at(votes, (rows, np.argmax(est.tree_.value[leaf, 0, :], axis=1)), 1)
+    return final.classes_[np.argmax(votes, axis=1)]

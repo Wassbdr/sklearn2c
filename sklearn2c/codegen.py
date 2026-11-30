@@ -296,7 +296,7 @@ class Preprocess:
 
 
 def transpile(model, prefix: str = "model", with_main: bool = False, *, quantize: str | None = None,
-              calibration=None) -> str:
+              calibration=None, vote: str = "exact") -> str:
     """Return C99 source implementing ``model.predict`` for one sample.
 
     ``quantize`` is ``None`` (float inputs, parity with scikit-learn), ``"int16"`` or
@@ -310,6 +310,8 @@ def transpile(model, prefix: str = "model", with_main: bool = False, *, quantize
 
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", prefix):
         raise ValueError(f"prefix {prefix!r} is not a valid C identifier")
+    if vote not in ("exact", "majority"):
+        raise ValueError(f"vote must be 'exact' or 'majority', got {vote!r}")
     if quantize is not None and quantize not in QUANTIZE_BITS:
         raise ValueError(f"quantize must be None, 'int16' or 'int8', got {quantize!r}")
     spec = inspect_model(model)
@@ -344,7 +346,9 @@ def transpile(model, prefix: str = "model", with_main: bool = False, *, quantize
         head.append(quant.emit(p))
 
     if spec.family in ("tree", "forest", "boosting"):
-        body = _trees.emit(spec, final, p, pre, quant)
+        if vote == "majority" and not (spec.family == "forest" and spec.is_classifier):
+            raise ValueError("vote='majority' applies to RandomForestClassifier and ExtraTreesClassifier only")
+        body = _trees.emit(spec, final, p, pre, quant, vote)
     else:
         body = _dense.emit(spec, final, p, pre, quant)
 

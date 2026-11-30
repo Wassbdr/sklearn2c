@@ -8,6 +8,7 @@ from .errors import (
     UnsupportedLabelError,
     UnsupportedModelError,
 )
+from ._trees import majority_vote_predict
 from .parity import ParityReport, probe_inputs, verify_predictions
 
 
@@ -24,4 +25,5 @@ __all__ = [
     "UnsupportedLabelError",
     "CompilationError",
     "__version__",
+    "majority_vote_predict",
 ]

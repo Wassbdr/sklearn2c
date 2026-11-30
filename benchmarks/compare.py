@@ -90,6 +90,7 @@ def models(task: str, seed: int) -> dict:
 VARIANTS = {
     "sklearn2c": ("sklearn2c", {}, []),
     "sklearn2c inline": ("sklearn2c", {}, [INLINE_FLAG]),
+    "sklearn2c majority": ("sklearn2c", {"vote": "majority"}, []),
     "sklearn2c int16": ("sklearn2c", {"quantize": "int16"}, []),
     "sklearn2c int8": ("sklearn2c", {"quantize": "int8"}, []),
     "m2cgen": ("m2cgen", {}, []),
@@ -165,6 +166,8 @@ def run_job(job):
         baseline = {c: tb.measure_baseline(base_dir, c) for c in cores}
         sk_score = float(model.score(Xte, yte))
         tree_family = sklearn2c.inspect_model(model).family in ("forest", "boosting")
+        forest_clf = is_clf and sklearn2c.inspect_model(model).family == "forest"
+        majority = sklearn2c.majority_vote_predict(model, probes) if forest_clf else None
     except Exception:
         return [{"dataset": dataset, "model": name, "seed": seed, "error": traceback.format_exc()[-800:]}]
 
@@ -173,10 +176,12 @@ def run_job(job):
                "sklearn_score": sk_score}
         if flags and not tree_family:
             continue  # the inline switch only exists for tree ensembles
+        if opts.get("vote") and not forest_clf:
+            continue  # the vote switch only exists for forest classifiers
         w = work / variant.replace(" ", "_")
         w.mkdir()
         try:
-            kw = dict(opts, calibration=Xtr) if opts else {}
+            kw = dict(opts, calibration=Xtr) if "quantize" in opts else dict(opts)
             ref = refs.generate(tool, model, w, **kw)
         except Exception as exc:
             row.update(supported=False, reason=f"{type(exc).__name__}: {str(exc).strip()[:160]}")
@@ -188,6 +193,11 @@ def run_job(job):
             if is_clf:
                 bad = int((want != got).sum())
                 row["parity"] = {"n": len(probes), "mismatches": bad}
+                if forest_clf:  # agreement with one-vote-per-tree semantics, the "majority" reference
+                    classes = sklearn2c.inspect_model(model).classes
+                    m = (np.searchsorted(classes, majority) if ref.returns == "index" else majority)
+                    row["majority"] = {"n": len(probes),
+                                       "mismatches": int((np.asarray(m).astype(np.int64).astype(np.uint32) != got).sum())}
             else:
                 a, b = want.view(np.float32).astype(np.float64), got.view(np.float32).astype(np.float64)
                 tol = regression_tolerance(model, probes, a)

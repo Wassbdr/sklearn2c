@@ -42,6 +42,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("-o", "--output", help="output .c file (default: <model>.c)")
     ap.add_argument("--prefix", default="model", help="C symbol prefix (default: model -> model_predict)")
     ap.add_argument("--main", action="store_true", help="append a main() that predicts from argv")
+    ap.add_argument("--vote", choices=["exact", "majority"], default="exact",
+                    help="forest classifiers: 'exact' (default) returns what predict() returns; 'majority' lets "
+                         "each tree vote for one class, as emlearn and micromlgen do: smaller, not predict()")
     ap.add_argument("--quantize", choices=["int16", "int8"],
                     help="fixed-point output; needs --calibration. Not label-exact: --verify reports the loss")
     ap.add_argument("--calibration", metavar="X.csv|X.npy",
@@ -67,11 +70,11 @@ def main(argv: list[str] | None = None) -> int:
             raise Sklearn2CError("--quantize needs --calibration X.csv|X.npy (for example the training features)")
         calibration = _load_matrix(args.calibration) if args.calibration else None
         src = transpile(model, prefix=args.prefix, with_main=args.main,
-                        quantize=args.quantize, calibration=calibration)
+                        quantize=args.quantize, calibration=calibration, vote=args.vote)
     except FileNotFoundError as exc:
         print(f"sklearn2c: error: {exc.filename or model_path} not found", file=sys.stderr)
         return 2
-    except Sklearn2CError as exc:
+    except (Sklearn2CError, ValueError) as exc:
         print(f"sklearn2c: error: {exc}", file=sys.stderr)
         return 2
 
@@ -86,7 +89,7 @@ def main(argv: list[str] | None = None) -> int:
             if X is None and calibration is not None:
                 X = calibration  # fixed point is only meaningful inside the calibrated ranges
             report = verify_predictions(model, src, X, prefix=args.prefix, cc=args.cc, seed=args.seed,
-                                        quantize=args.quantize, calibration=calibration)
+                                        quantize=args.quantize, calibration=calibration, vote=args.vote)
         except Sklearn2CError as exc:
             print(f"sklearn2c: error: {exc}", file=sys.stderr)
             return 2
