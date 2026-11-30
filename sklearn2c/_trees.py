@@ -219,12 +219,28 @@ class _Emitter:
         return f"{ret} {name}({self.arg}) {{\n{body}\n}}\n"
 
 
+def _proba_renormalizes() -> bool:
+    """Whether this scikit-learn divides tree_.value by its row sum in predict_proba.
+
+    Releases that store counts do; later ones store fractions and return them as they
+    are. Dividing 1/6 + 2/3 + 1/6 by its float sum moves the last bit, which decides ties."""
+    import inspect
+
+    from sklearn.tree import DecisionTreeClassifier
+
+    return "normalizer" in inspect.getsource(DecisionTreeClassifier.predict_proba)
+
+
+_PROBA_RENORMALIZES = _proba_renormalizes()
+
+
 def _class_rows(t: Tree) -> np.ndarray:
     """Per-node class probabilities exactly as DecisionTreeClassifier.predict_proba computes them."""
     proba = t.value.copy()
-    norm = proba.sum(axis=1)[:, np.newaxis]
-    norm[norm == 0.0] = 1.0
-    proba /= norm
+    if _PROBA_RENORMALIZES:
+        norm = proba.sum(axis=1)[:, np.newaxis]
+        norm[norm == 0.0] = 1.0
+        proba /= norm
     return proba
 
 
@@ -495,10 +511,10 @@ SKLEARN2C_NOINLINE static int32_t {p}_exact_index(const float *x) {{
 /* {how}: raw scores summed in double in boosting order, first argmax */
 SKLEARN2C_NOINLINE static int32_t {p}_exact_index(const float *x) {{
     double s[{P}_N_CLASSES] = {{{', '.join(c_double(v) for v in init)}}};
-    uint32_t c = 0u;
+    uint32_t k = 0u;
     for (uint32_t t = 0u; t < {P}_N_TREES; t++) {{
-        s[c] += {P}_LEAF_VALUE[{P}_TREES[t](x)];
-        c = ((c + 1u) == {P}_N_CLASSES) ? 0u : (c + 1u);
+        s[k] += {P}_LEAF_VALUE[{P}_TREES[t](x)];
+        k = ((k + 1u) == {P}_N_CLASSES) ? 0u : (k + 1u);
     }}
 {_argmax_code('s', f'{P}_N_CLASSES')}    return best;
 }}

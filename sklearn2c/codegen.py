@@ -335,7 +335,10 @@ def transpile(model, prefix: str = "model", with_main: bool = False, *, quantize
     ]
     if spec.is_classifier:
         head.append(f"#define {P}_N_CLASSES {spec.n_classes}\n")
-        head.append(c_array("int32_t", f"{P}_CLASSES", [str(c) for c in spec.classes], 16))
+        if spec.classes == list(range(spec.n_classes)):
+            head.append(f"/* class labels are 0..{spec.n_classes - 1}: label == class index */\n")
+        else:
+            head.append(c_array("int32_t", f"{P}_CLASSES", [str(c) for c in spec.classes], 16))
     head.append("\n")
     if quant is not None:
         head.append(quant.emit(p))
@@ -359,7 +362,7 @@ def transpile(model, prefix: str = "model", with_main: bool = False, *, quantize
         exact = f", exactly what {spec.name}.predict() returns" if quant is None else ""
         note = " (the labels are 0..n-1, so label == index)" if identity else ""
         body += f"""
-/* index into {P}_CLASSES */
+/* class index, 0..{P}_N_CLASSES-1 */
 int32_t {p}_predict_index{q}({arg}) {{
     return {p}_index{q}({v});
 }}

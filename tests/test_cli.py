@@ -61,3 +61,19 @@ def test_cli_missing_file(tmp_path, capsys):
 def test_module_entry_point():
     r = subprocess.run([sys.executable, "-m", "sklearn2c", "--version"], capture_output=True, text=True)
     assert r.returncode == 0 and "sklearn2c" in r.stdout
+
+
+@requires_gcc
+def test_cli_quantize_needs_calibration(tmp_path, capsys):
+    from sklearn.datasets import make_classification
+
+    X, y = make_classification(n_samples=200, n_features=4, random_state=0)
+    path = tmp_path / "m.joblib"
+    joblib.dump(DecisionTreeClassifier(max_depth=3, random_state=0).fit(X, y), path)
+    assert main([str(path), "--quantize", "int8"]) == 2
+    assert "--calibration" in capsys.readouterr().err
+    np.save(tmp_path / "X.npy", X)
+    assert main([str(path), "--quantize", "int8", "--calibration", str(tmp_path / "X.npy"), "--verify"]) == 0
+    out = capsys.readouterr().out
+    assert "int8 fixed point" in out
+    assert "model_predict_q" in (tmp_path / "m.c").read_text()

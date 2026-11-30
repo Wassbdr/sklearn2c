@@ -42,6 +42,10 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("-o", "--output", help="output .c file (default: <model>.c)")
     ap.add_argument("--prefix", default="model", help="C symbol prefix (default: model -> model_predict)")
     ap.add_argument("--main", action="store_true", help="append a main() that predicts from argv")
+    ap.add_argument("--quantize", choices=["int16", "int8"],
+                    help="fixed-point output; needs --calibration. Not label-exact: --verify reports the loss")
+    ap.add_argument("--calibration", metavar="X.csv|X.npy",
+                    help="representative feature matrix that sets the fixed-point input ranges")
     ap.add_argument("--verify", action="store_true",
                     help="compile with $CC/gcc and compare C vs sklearn predictions sample by sample")
     ap.add_argument("--verify-data", metavar="X.csv|X.npy",
@@ -59,9 +63,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         model = joblib.load(model_path)
         spec = inspect_model(model)
-        src = transpile(model, prefix=args.prefix, with_main=args.main)
-    except FileNotFoundError:
-        print(f"sklearn2c: error: {model_path} not found", file=sys.stderr)
+        if args.quantize and not args.calibration:
+            raise Sklearn2CError("--quantize needs --calibration X.csv|X.npy (for example the training features)")
+        calibration = _load_matrix(args.calibration) if args.calibration else None
+        src = transpile(model, prefix=args.prefix, with_main=args.main,
+                        quantize=args.quantize, calibration=calibration)
+    except FileNotFoundError as exc:
+        print(f"sklearn2c: error: {exc.filename or model_path} not found", file=sys.stderr)
         return 2
     except Sklearn2CError as exc:
         print(f"sklearn2c: error: {exc}", file=sys.stderr)
@@ -75,14 +83,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.verify or args.verify_data:
         X = _load_matrix(args.verify_data) if args.verify_data else None
         try:
-            report = verify_predictions(model, src, X, prefix=args.prefix, cc=args.cc, seed=args.seed)
+            if X is None and calibration is not None:
+                X = calibration  # fixed point is only meaningful inside the calibrated ranges
+            report = verify_predictions(model, src, X, prefix=args.prefix, cc=args.cc, seed=args.seed,
+                                        quantize=args.quantize, calibration=calibration)
         except Sklearn2CError as exc:
             print(f"sklearn2c: error: {exc}", file=sys.stderr)
             return 2
         print(report.summary())
         for row, sk, c in report.mismatches:
             print(f"  row {row}: sklearn={sk} C={c}")
-        return 0 if report.ok else 1
+        return 0 if report.ok or args.quantize else 1
     return 0
 
 

@@ -43,3 +43,5 @@ generated_model.c
 /out/
 showcase/work/
 benchmarks/results/parity_quick.*
+benchmarks/results/compare_quick.*
+tmp/
