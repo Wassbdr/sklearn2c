@@ -1,20 +1,20 @@
 | Model | Samples compared | Mismatches | Max abs err | x86-64 .o (B) | Cortex-M4 flash (B) | Cortex-M4 RAM: static + stack (B) | Latency / sample (x86 VM) |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| DecisionTreeClassifier (max_depth=8) | 1176 | 0 | exact | 1,188 | 1,192 | 0 + 24 | 3.1 ns |
+| DecisionTreeClassifier (max_depth=8) | 1176 | 0 | exact | 1,188 | 1,192 | 0 + 24 | 3.8 ns |
 | ExtraTreeClassifier (max_depth=8) | 1078 | 0 | exact | 588 | 496 | 0 + 20 | 2.5 ns |
-| RandomForestClassifier (50 trees, max_depth=8) | 5000 | 0 | exact | 87,885 | 90,468 | 0 + 824 | 740.6 ns |
-| ExtraTreesClassifier (50 trees, max_depth=8) | 5000 | 0 | exact | 87,268 | 88,944 | 0 + 792 | 716.0 ns |
-| LogisticRegression (3 classes) | 1000 | 0 | exact | 827 | 520 | 0 + 32 | 7.1 ns |
-| RidgeClassifier (3 classes) | 1000 | 0 | exact | 827 | 520 | 0 + 32 | 6.9 ns |
-| LinearSVC (3 classes) | 1000 | 0 | exact | 827 | 520 | 0 + 32 | 7.0 ns |
+| RandomForestClassifier (50 trees, max_depth=8) | 5000 | 0 | exact | 71,772 | 74,324 | 0 + 828 | 816.5 ns |
+| ExtraTreesClassifier (50 trees, max_depth=8) | 5000 | 0 | exact | 70,421 | 72,076 | 0 + 796 | 772.2 ns |
+| LogisticRegression (3 classes) | 1000 | 0 | exact | 827 | 520 | 0 + 32 | 6.7 ns |
+| RidgeClassifier (3 classes) | 1000 | 0 | exact | 827 | 520 | 0 + 32 | 6.5 ns |
+| LinearSVC (3 classes) | 1000 | 0 | exact | 827 | 520 | 0 + 32 | 6.6 ns |
 | DecisionTreeRegressor (max_depth=8) | 1464 | 0 | 8.8e-06 | 5,523 | 5,348 | 0 + 12 | 3.5 ns |
-| ExtraTreeRegressor (max_depth=8) | 1344 | 0 | 8.4e-06 | 4,149 | 3,524 | 0 + 12 | 3.3 ns |
-| RandomForestRegressor (50 trees, max_depth=8) | 5000 | 0 | 2.1e-05 | 156,561 | 204,400 | 0 + 668 | 1078.7 ns |
-| ExtraTreesRegressor (50 trees, max_depth=8) | 5000 | 0 | 2.5e-05 | 128,762 | 152,288 | 0 + 644 | 838.0 ns |
-| LinearRegression | 1000 | 0 | 6.1e-05 | 354 | 164 | 0 + 16 | 2.7 ns |
-| Ridge (alpha=1) | 1000 | 0 | 6.1e-05 | 354 | 164 | 0 + 16 | 2.4 ns |
-| Lasso (alpha=0.1) | 1000 | 0 | 0.00012 | 333 | 148 | 0 + 16 | 2.3 ns |
-| ElasticNet (alpha=0.1) | 1000 | 0 | 6.1e-05 | 333 | 148 | 0 + 16 | 2.5 ns |
+| ExtraTreeRegressor (max_depth=8) | 1344 | 0 | 8.4e-06 | 4,149 | 3,524 | 0 + 12 | 3.1 ns |
+| RandomForestRegressor (50 trees, max_depth=8) | 5000 | 0 | 2.1e-05 | 156,561 | 204,400 | 0 + 668 | 1090.0 ns |
+| ExtraTreesRegressor (50 trees, max_depth=8) | 5000 | 0 | 2.5e-05 | 128,762 | 152,288 | 0 + 644 | 817.4 ns |
+| LinearRegression | 1000 | 0 | 6.1e-05 | 354 | 164 | 0 + 16 | 2.5 ns |
+| Ridge (alpha=1) | 1000 | 0 | 6.1e-05 | 354 | 164 | 0 + 16 | 2.5 ns |
+| Lasso (alpha=0.1) | 1000 | 0 | 0.00012 | 333 | 148 | 0 + 16 | 2.2 ns |
+| ElasticNet (alpha=0.1) | 1000 | 0 | 6.1e-05 | 333 | 148 | 0 + 16 | 2.1 ns |
 
 - **data**: make_classification(2000, 8 features, 3 classes -> labels 10/20/30) and make_regression(2000, 8 features, noise=10), random_state=0, 75/25 split
 - **compared**: held-out test rows (500) + 500 random rows + split-boundary probes (float32 on each threshold and one ulp above)

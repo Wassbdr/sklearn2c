@@ -19,6 +19,7 @@ from sklearn.tree import DecisionTreeClassifier
 
 import sklearn2c
 from sklearn2c._quant import Quantizer
+from sklearn2c._trees import _leaf_counts
 from sklearn2c.cli import main
 from sklearn2c.native import compile_shared
 
@@ -78,8 +79,13 @@ def test_mixed_forest_uses_count_tables_and_falls_back_for_fractional_weights():
     src = sklearn2c.transpile(plain)
     assert "MODEL_LEAF_N" in src and "MODEL_LEAF_PROBA" not in src
     weighted = RandomForestClassifier(8, min_samples_leaf=5, random_state=0,
-                                      class_weight={i: 1.0 + 0.137 * i for i in range(10)}).fit(X, y)
-    assert "MODEL_LEAF_PROBA" in sklearn2c.transpile(weighted)
+                                      class_weight={i: float(np.sqrt(2.0 + i)) for i in range(10)}).fit(X, y)
+    # which table a weighted forest gets depends on how the scikit-learn version stores leaf values
+    src = sklearn2c.transpile(weighted)
+    assert ("MODEL_LEAF_PROBA" in src) != ("MODEL_LEAF_N" in src)
+    irrational = np.array([[2.0**-0.5, 1.0 - 2.0**-0.5], [0.25, 0.75]])
+    assert _leaf_counts(irrational) is None
+    assert np.array_equal(_leaf_counts(np.array([[0.25, 0.75], [1.0, 0.0]])), [[1, 3], [1, 0]])
     assert sklearn2c.verify_predictions(plain).ok
     assert sklearn2c.verify_predictions(weighted).ok
 

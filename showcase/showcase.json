@@ -89,7 +89,7 @@
     },
     {
       "label": "Test suite (pytest, compiles every model with gcc)",
-      "value": "192 passed in 27.05s",
+      "value": "210 passed in 37.86s",
       "command": "python -m pytest",
       "setup": "python 3.10.12, scikit-learn 1.7.2, x86_64, gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0"
     }

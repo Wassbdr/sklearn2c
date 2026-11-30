@@ -22,7 +22,7 @@
     {
       "path": "showcase/demo.gif",
       "kind": "hero_gif",
-      "bytes": 1171042,
+      "bytes": 1181714,
       "generated_by": [
         "showcase/video/hero.tape"
       ],
@@ -30,12 +30,12 @@
       "codec": "gif",
       "width": 1280,
       "height": 720,
-      "seconds": 17.5
+      "seconds": 18.5
     },
     {
       "path": "showcase/videos/demo.mp4",
       "kind": "demo_video",
-      "bytes": 2067595,
+      "bytes": 2129846,
       "generated_by": [
         "showcase/video/demo.tape",
         "showcase/video/demo.py"
@@ -44,7 +44,7 @@
       "codec": "h264",
       "width": 1920,
       "height": 1080,
-      "seconds": 58.3
+      "seconds": 60.6
     },
     {
       "path": "showcase/videos/explainer.mp4",
@@ -62,7 +62,7 @@
     {
       "path": "showcase/videos/demo_still.png",
       "kind": "still",
-      "bytes": 226066,
+      "bytes": 225502,
       "generated_by": [
         "showcase/video/stills.py"
       ],
@@ -73,7 +73,7 @@
     {
       "path": "showcase/videos/explainer_still.png",
       "kind": "still",
-      "bytes": 207458,
+      "bytes": 215925,
       "generated_by": [
         "showcase/video/stills.py"
       ],
@@ -84,7 +84,7 @@
     {
       "path": "showcase/poster.png",
       "kind": "poster",
-      "bytes": 159316,
+      "bytes": 158442,
       "generated_by": [
         "showcase/make_poster.py"
       ],
