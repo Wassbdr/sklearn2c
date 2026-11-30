@@ -285,24 +285,64 @@ def print_summary(verdict):
     print(f"\n{'tool':18s} {'models':>7s} {'inputs checked':>15s} {'differ from scikit-learn':>25s}")
     for tool, p in verdict["parity"].items():
         print(f"{tool:18s} {p['models']:7d} {p['inputs']:15,d} {p['mismatches']:25,d}")
-    print("\nruns where sklearn2c is strictly smaller than the reference (3 Cortex-M cores):")
-    for key in ["sklearn2c", "sklearn2c, exact references"]:
-        t = verdict[key]
-        label = "all references" if key == "sklearn2c" else "references that match scikit-learn"
-        print(f"  {label:36s} " + "   ".join(f"{name} {t[k][0]}/{t[k][1]}" for k, name in METRICS))
+
+    def line(label, t):
+        print(f"  {label:26s}" + "".join(f"{f'{t[k][0]}/{t[k][1]}':>13s}" for k, _ in METRICS))
+
+    print(f"\n{'strictly smaller: wins/runs':28s}" + "".join(f"{name:>13s}" for _, name in METRICS))
+    print("default build (equals predict), 3 Cortex-M cores, against")
+    line("all references", verdict["sklearn2c"])
+    line("refs equal to scikit-learn", verdict["sklearn2c, exact references"])
     if "majority" in verdict:
-        print("\nruns where sklearn2c --vote majority is strictly smaller (same one-vote-per-tree semantics):")
-        for key in ["emlearn, all", "micromlgen, all"]:
-            t = verdict["majority"][key]
-            print(f"  {key.split(',')[0]:36s} " + "   ".join(f"{name} {t[k][0]}/{t[k][1]}" for k, name in METRICS))
+        print("--vote majority (same semantics), against")
+        for ref in ["emlearn", "micromlgen"]:
+            line(ref, verdict["majority"][f"{ref}, all"])
+
+
+def print_bars(data, model="RandomForestClassifier", width=28, delay=0.012):
+    """Median flash and RAM of one model per core as text bars (log scale), drawn tool by tool."""
+    import math
+    import sys
+    import time
+
+    rows = [r for r in data["rows"] if r.get("supported") and r["model"] == model]
+    tools = [t for t in ["sklearn2c", *REFS] if any(r["tool"] == t for r in rows)]
+    med = {(t, c, k): median(cell(r, c, k) for r in rows if r["tool"] == t)
+           for t in tools for c in data["meta"]["cores"] for k in ("flash", "ram")}
+    lo = {k: min(v for (_, _, kk), v in med.items() if kk == k) / 2 for k in ("flash", "ram")}
+    hi = {k: max(v for (_, _, kk), v in med.items() if kk == k) for k in ("flash", "ram")}
+    slow = sys.stdout.isatty()
+    BLOCK = "\u2588" if (sys.stdout.encoding or "").lower().startswith("utf") else "#"
+    print(f"{model}, median over datasets and seeds, bytes (bars on a log scale)")
+    for core, info in data["meta"]["cores"].items():
+        head = f"{info['name']:12s} {'flash':<{width + 9}s} RAM (static + peak stack)"
+        print(f"\033[1m{head}\033[0m" if slow else head)
+        for t in tools:
+            cells = []
+            for k in ("flash", "ram"):
+                v = med[(t, core, k)]
+                n = max(1, round(width * math.log(v / lo[k]) / math.log(hi[k] / lo[k])))
+                cells.append((n, f"{v:,.0f}"))
+            for step in range(1, max(n for n, _ in cells) + 1) if slow else [width]:
+                line = f"  {t:11s}" + "".join(f"{BLOCK * min(step, n):<{width}s} {val:>7s}  " for n, val in cells)
+                if slow and t == "sklearn2c":
+                    line = f"\033[1;94m{line}\033[0m"
+                print(("\r" if slow else "") + line, end="", flush=True)
+                if slow:
+                    time.sleep(delay)
+            print()
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--quick", action="store_true", help="render compare_quick.json")
+    ap.add_argument("--bars", action="store_true", help="print flash and RAM per core as text bars and exit")
     ap.add_argument("--summary", action="store_true", help="print a short text summary instead of JSON")
     args = ap.parse_args()
     stem = "compare_quick" if args.quick else "compare"
+    if args.bars:
+        print_bars(json.loads((OUT / f"{stem}.json").read_text()))
+        return
     text, verdict = render(json.loads((OUT / f"{stem}.json").read_text()))
     (OUT / f"{stem}.md").write_text(text)
     (OUT / f"{stem}_summary.json").write_text(json.dumps(verdict, indent=1) + "\n")

@@ -18,6 +18,8 @@ Added
   `--verify` is `sklearn2c.majority_vote_predict`. The default still equals `predict()`.
 - `HistGradientBoosting` models route NaN inputs as scikit-learn routes missing values.
   `-DSKLEARN2C_FINITE_INPUTS` removes the tests.
+- `make -C examples/firmware show` prints each firmware label next to the scikit-learn label;
+  `benchmarks/report.py --bars` prints flash and RAM per core as text bars.
 - `docs/tutorial.md` and `examples/firmware/`: a model in a bare-metal firmware, run in QEMU.
 
 Changed

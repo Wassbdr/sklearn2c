@@ -18,7 +18,8 @@ ASSETS = [
      "README first screen. Real terminal run: export a tree to C, verify it against predict(), "
      "run a forest as Cortex-M0+ firmware in QEMU.", {"max_bytes": 8 * MB, "seconds": (10, 20)}),
     ("showcase/videos/demo.mp4", "demo_video", ["showcase/video/demo.tape", "showcase/video/demo.py"],
-     "Real terminal run with captions and zooms: train, export, verify, firmware in QEMU, comparison.",
+     "Real terminal run with captions and zooms: train, export, verify, firmware labels in QEMU next to the "
+     "scikit-learn labels, comparison with the two claims in focus, flash and RAM bars per core.",
      {"max_bytes": 10 * MB, "seconds": (45, 90), "size": (1920, 1080), "codec": "h264"}),
     ("showcase/videos/explainer.mp4", "explainer_video", ["showcase/video/explainer.py"],
      "Motion design: a decision tree becomes integer compares in C, the packed forest vote, flash and RAM "

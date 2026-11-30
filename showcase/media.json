@@ -22,7 +22,7 @@
     {
       "path": "showcase/demo.gif",
       "kind": "hero_gif",
-      "bytes": 1181714,
+      "bytes": 1082743,
       "generated_by": [
         "showcase/video/hero.tape"
       ],
@@ -30,26 +30,26 @@
       "codec": "gif",
       "width": 1280,
       "height": 720,
-      "seconds": 18.5
+      "seconds": 18.0
     },
     {
       "path": "showcase/videos/demo.mp4",
       "kind": "demo_video",
-      "bytes": 2129846,
+      "bytes": 2938394,
       "generated_by": [
         "showcase/video/demo.tape",
         "showcase/video/demo.py"
       ],
-      "description": "Real terminal run with captions and zooms: train, export, verify, firmware in QEMU, comparison.",
+      "description": "Real terminal run with captions and zooms: train, export, verify, firmware labels in QEMU next to the scikit-learn labels, comparison with the two claims in focus, flash and RAM bars per core.",
       "codec": "h264",
       "width": 1920,
       "height": 1080,
-      "seconds": 60.6
+      "seconds": 63.5
     },
     {
       "path": "showcase/videos/explainer.mp4",
       "kind": "explainer_video",
-      "bytes": 1913342,
+      "bytes": 2068046,
       "generated_by": [
         "showcase/video/explainer.py"
       ],
@@ -57,12 +57,12 @@
       "codec": "h264",
       "width": 1920,
       "height": 1080,
-      "seconds": 59.0
+      "seconds": 62.0
     },
     {
       "path": "showcase/videos/demo_still.png",
       "kind": "still",
-      "bytes": 225502,
+      "bytes": 120677,
       "generated_by": [
         "showcase/video/stills.py"
       ],

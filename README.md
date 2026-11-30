@@ -204,6 +204,7 @@ sudo apt-get install gcc-arm-none-eabi libnewlib-arm-none-eabi qemu-system-arm m
 cd examples/firmware
 make check                                         # Cortex-M4F: firmware labels == scikit-learn labels
 make check CORE=m0plus TRAIN_ARGS="--quantize int8"
+make show CORE=m0plus                              # each firmware label next to the scikit-learn label
 ```
 
 ## Reproduce
@@ -214,6 +215,7 @@ pip install ".[test,bench]"
 python -m pytest                                   # compiles every supported model with gcc, checks parity
 python benchmarks/compare.py                       # about 16 min; needs arm-none-eabi-gcc and qemu-system-arm
 python benchmarks/report.py --summary              # writes benchmarks/results/compare.md
+python benchmarks/report.py --bars                 # flash and RAM per core as text bars
 python benchmarks/parity_table.py                  # per-estimator parity and linear boundary stress
 bash showcase/make_showcase.sh                     # all of the above + demo.gif/mp4 + poster + showcase.json
 ```

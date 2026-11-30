@@ -11,7 +11,7 @@ from style import ACCENT, BG, FG, ROOT, font, mix  # noqa: E402
 
 VIDEOS = ROOT / "showcase" / "videos"
 # video, time of the frame in seconds, label
-STILLS = [("demo", 31.0, "demo: a real terminal run"), ("explainer", 23.5, "explainer: tree to integer compares")]
+STILLS = [("demo", 34.0, "demo: a real terminal run"), ("explainer", 23.5, "explainer: tree to integer compares")]
 
 
 def main():

@@ -83,7 +83,8 @@ firmware == scikit-learn on 20 rows
 ```
 
 `make check` runs the firmware in QEMU (`-M mps2-an386` for the M4F) and diffs its
-output against `expected.txt`.
+output against `expected.txt`. `make show` prints each firmware label next to the
+scikit-learn label.
 
 The 4472 bytes are the whole firmware: vector table, startup, the 20 test rows
 (1040 bytes), the print routine and the 20-tree forest. `.data` and `.bss` are zero:

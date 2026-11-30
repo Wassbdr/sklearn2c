@@ -6,6 +6,7 @@ Nothing is typed by hand: the tree, its split values and bit patterns, the C lin
 votes come from a model trained here (wine, seed 0) and from sklearn2c.transpile; the bars
 and the parity counts are read from benchmarks/results/compare.json and compare_summary.json."""
 import json
+import math
 import re
 import subprocess
 import sys
@@ -49,18 +50,22 @@ assert FOREST_LABEL == int(np.argmax(np.bincount(TREE_VOTES, minlength=3)))
 
 cmp_ = json.loads((RES / "compare.json").read_text())
 summ = json.loads((RES / "compare_summary.json").read_text())
-BAR_MODEL, BAR_CORE = "RandomForestClassifier", "m0plus"
+BAR_MODEL = "RandomForestClassifier"
 TOOLS = ["sklearn2c", "emlearn", "micromlgen", "m2cgen", "tl2cgen"]
+CORES = [(c, cmp_["meta"]["cores"][c]["name"]) for c in cmp_["meta"]["cores"]]
 
 
-def med(tool, key):
-    v = [r["cores"][BAR_CORE]["ram_static"] + r["cores"][BAR_CORE]["stack"] if key == "ram" else r["cores"][BAR_CORE][key]
+def med(tool, key, core):
+    v = [r["cores"][core]["ram_static"] + r["cores"][core]["stack"] if key == "ram" else r["cores"][core][key]
          for r in cmp_["rows"] if r.get("supported") and r["model"] == BAR_MODEL and r["tool"] == tool]
     return median(v), len(v)
 
 
-BARS = {k: [(t, *med(t, k)) for t in TOOLS] for k in ("flash", "ram")}
-N_RUNS = BARS["flash"][0][2]
+BARS = {(k, c): [(t, med(t, k, c)[0]) for t in TOOLS] for k in ("flash", "ram") for c, _ in CORES}
+N_RUNS = med("sklearn2c", "flash", CORES[0][0])[1]
+# one log scale per metric, shared by the three cores, so 32 and 1,224 bytes are both readable
+SCALE = {k: (min(v for (kk, _), b in BARS.items() if kk == k for _, v in b) / 2.0,
+             max(v for (kk, _), b in BARS.items() if kk == k for _, v in b)) for k in ("flash", "ram")}
 PAR = summ["parity"]
 
 # ---- drawing helpers -------------------------------------------------------
@@ -212,27 +217,44 @@ def scene_vote(d, t, dur):
     caption(d, "ten additions fill three 4-bit counters: no array, no loop over classes per tree", t, 5.9, dur - 0.3)
 
 
+def bar_len(key, v, full=330.0):
+    lo, hi = SCALE[key]
+    return full * math.log(max(v, lo) / lo) / math.log(hi / lo)
+
+
 def scene_bars(d, t, dur):
     out = ease((dur - t) / 0.5)
-    heading(d, "3  measured on Cortex-M0+", ease(t / 0.5) * out)
+    per = (dur - 1.0) / len(CORES)                 # seconds per core
+    idx = min(len(CORES) - 1, int(max(0.0, t - 0.5) / per))
+    local = t - 0.5 - idx * per                    # time since this core came up
+    heading(d, "3  measured on three Cortex-M cores", ease(t / 0.5) * out)
     text(d, (110, 176), f"RandomForestClassifier, 10 trees, same fitted model for every tool; median of {N_RUNS} runs", 30, DIM,
          ease((t - 0.3) / 0.5) * out)
-    for col, (key, title, unit) in enumerate([("flash", "flash", "bytes"), ("ram", "RAM (static + peak stack)", "bytes")]):
+    for i, (_, name) in enumerate(CORES):          # core tabs
+        x0 = 1150 + i * 230
+        on = i == idx
+        box(d, (x0, 64, x0 + 210, 124), ease((t - 0.3) / 0.5) * out, fill=ACCENT if on else PANEL, outline=ACCENT if on else LINE)
+        text(d, (x0 + 105, 93), name, 28, BG if on else DIM, ease((t - 0.3) / 0.5) * out, ACCENT if on else PANEL, bold=on, anchor="mm")
+    for col, (key, title) in enumerate([("flash", "flash, bytes"), ("ram", "RAM, bytes (static + stack)")]):
         x0 = 110 + col * 890
-        a = ease((t - 0.6 - 4.5 * col) / 0.6) * out
+        a = ease((t - 0.5) / 0.5) * out
         box(d, (x0, 250, x0 + 810, 880), a)
-        text(d, (x0 + 40, 280), f"{title}, {unit}", 32, FG, a, PANEL, bold=True)
-        top = max(v for _, v, _ in BARS[key])
-        for i, (tool, v, _) in enumerate(BARS[key]):
+        text(d, (x0 + 40, 280), title, 32, FG, a, PANEL, bold=True)
+        text(d, (x0 + 770, 284), "log scale", 24, DIM, a, PANEL, anchor="ra")
+        now = BARS[(key, CORES[idx][0])]
+        before = BARS[(key, CORES[idx - 1][0])] if idx else None
+        for i, (tool, v) in enumerate(now):
             yy = 370 + i * 98
-            g = ease((t - 1.2 - 4.5 * col - 0.35 * i) / 1.3)
+            g = ease((local - 0.15 * col - 0.12 * i) / 1.1)
+            start = before[i][1] if before else SCALE[key][0]   # bars grow from empty, then move from core to core
+            shown = start + (v - start) * g
             mine = tool == "sklearn2c"
             text(d, (x0 + 40, yy + 4), tool, 30, ACCENT if mine else FG, a, PANEL, bold=mine)
-            full = 380 * v / top
+            length = max(8.0, bar_len(key, shown))
             if a > 0.01:
-                d.rounded_rectangle((x0 + 270, yy, x0 + 270 + max(6, full * g), yy + 44), radius=8,
+                d.rounded_rectangle((x0 + 250, yy, x0 + 250 + length, yy + 44), radius=8,
                                     fill=mix(ACCENT if mine else DIM, PANEL, a))
-            text(d, (x0 + 270 + max(6, full * g) + 18, yy + 4), f"{v * g:,.0f}", 30, OK if mine else FG, a * clamp(g * 3), PANEL)
+            text(d, (x0 + 250 + length + 18, yy + 4), f"{shown:,.0f}", 30, OK if mine else FG, a, PANEL)
     text(d, (110, 902), "arm-none-eabi-gcc -Os, linked firmware minus an empty firmware; stack painted and read back in QEMU",
          26, DIM, ease((t - 1.0) / 0.6) * out)
     caption(d, "numbers read from benchmarks/results/compare.json", t, 1.0, dur - 0.3)
@@ -258,7 +280,7 @@ def scene_end(d, t, dur):
     text(d, (W // 2, 940), "github.com/Wassbdr/sklearn2c", 34, FG, ease((t - 4.6) / 0.6), anchor="ma")
 
 
-SCENES = [(scene_title, 5.0), (scene_tree, 20.0), (scene_vote, 14.5), (scene_bars, 11.5), (scene_end, 8.0)]
+SCENES = [(scene_title, 5.0), (scene_tree, 20.0), (scene_vote, 14.5), (scene_bars, 14.5), (scene_end, 8.0)]
 DURATION = sum(s for _, s in SCENES)
 
 
