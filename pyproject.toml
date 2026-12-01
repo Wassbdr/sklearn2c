@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sklearn2c"
+dynamic = ["version"]
+description = "Transpile fitted scikit-learn models to plain C99 for microcontrollers, with parity checked against the compiled C."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Wassim Badraoui" }]
+requires-python = ">=3.9"
+dependencies = ["scikit-learn>=1.3", "numpy>=1.22", "joblib>=1.2"]
+keywords = ["scikit-learn", "embedded", "microcontroller", "tinyml", "codegen", "c"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: C",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Embedded Systems",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+showcase = ["matplotlib>=3.7", "pillow>=9.2"]
+# reference tools for benchmarks/compare.py
+bench = ["m2cgen==0.10.0", "emlearn==0.23.2", "micromlgen==1.1.28", "tl2cgen==1.0.0", "treelite==4.7.2"]
+
+[project.scripts]
+sklearn2c = "sklearn2c.cli:main"
+
+[project.urls]
+Repository = "https://github.com/Wassbdr/sklearn2c"
+Tutorial = "https://github.com/Wassbdr/sklearn2c/blob/main/docs/tutorial.md"
+Changelog = "https://github.com/Wassbdr/sklearn2c/blob/main/CHANGELOG.md"
+
+[tool.setuptools]
+packages = ["sklearn2c"]
+
+[tool.setuptools.dynamic]
+version = { attr = "sklearn2c._version.__version__" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
