@@ -1,0 +1,100 @@
+{
+  "slug": "sklearn2c",
+  "title": "sklearn2c",
+  "tagline": "Transpile fitted scikit-learn models to plain C99 for microcontrollers, with the same predictions as scikit-learn, checked against the compiled code and measured against four other tools.",
+  "problem": "scikit-learn does not run on a microcontroller, and existing transpilers either cover few model types, return labels that differ from predict() on forests with mixed leaves, or spend flash and stack on double arithmetic that a Cortex-M0+ has to emulate.",
+  "approach": "sklearn2c reads the fitted parameters and emits one C99 file with const tables and predict(const float *x). Tree splits are the largest float32 at or below the float64 threshold, compared as integer bit patterns, so every input takes the scikit-learn branch without an FPU. Forest classifiers vote in integers and fall back to emulated binary64 only inside the rounding margin; --vote majority is an opt-in one-vote-per-tree mode. Scalers in a Pipeline are folded into split values and first-layer weights. Each result is checked by compiling the C, on the host through ctypes and on Cortex-M firmware in QEMU.",
+  "stack": [
+    "Python",
+    "scikit-learn",
+    "NumPy",
+    "C99",
+    "gcc",
+    "arm-none-eabi-gcc",
+    "QEMU",
+    "ctypes",
+    "pytest",
+    "GitHub Actions"
+  ],
+  "demo": {
+    "gif": "showcase/demo.gif",
+    "mp4": "showcase/videos/demo.mp4",
+    "poster": "showcase/poster.png",
+    "media": "showcase/media.json",
+    "kind": "live",
+    "caption": "Real terminal runs. GIF: export a tree to C, check it against scikit-learn, run a wine forest as bare-metal Cortex-M0+ firmware in QEMU. demo.mp4 adds training, int8 export and the comparison with m2cgen, emlearn, micromlgen and TL2cgen."
+  },
+  "reproduce": [
+    "pip install '.[test,bench]'",
+    "python -m pytest",
+    "python benchmarks/compare.py && python benchmarks/report.py --summary",
+    "bash showcase/make_showcase.sh",
+    "bash showcase/make_showcase.sh --video"
+  ],
+  "results": [
+    {
+      "label": "Compiled-C outputs that differ from scikit-learn predict(), 153 models",
+      "value": "0 / 283,523 inputs",
+      "command": "python benchmarks/compare.py && python benchmarks/report.py --summary",
+      "setup": "scikit-learn datasets iris, wine, breast_cancer, digits, diabetes; seeds 0, 1, 2; same fitted estimator for every tool; test rows + 1000 random rows + inputs on, below and above every split value + NaN rows for HistGradientBoosting; labels exact, regression within 1e-5 relative (1e-4 for MLP regressors)"
+    },
+    {
+      "label": "Same check for the reference tools (inputs that differ / checked)",
+      "value": "m2cgen 2 / 158,826, emlearn 9,175 / 141,465, micromlgen 7,347 / 97,440, tl2cgen 1,433 / 188,092",
+      "command": "python benchmarks/compare.py && python benchmarks/report.py --summary",
+      "setup": "scikit-learn datasets iris, wine, breast_cancer, digits, diabetes; seeds 0, 1, 2; same fitted estimator for every tool; m2cgen 0.10.0, emlearn 0.23.2, micromlgen 1.1.28, tl2cgen 1.0.0, default options"
+    },
+    {
+      "label": "Runs with less flash than the reference",
+      "value": "758 / 837",
+      "command": "python benchmarks/compare.py && python benchmarks/report.py --summary",
+      "setup": "scikit-learn datasets iris, wine, breast_cancer, digits, diabetes; seeds 0, 1, 2; same fitted estimator for every tool; one run per (dataset, model, seed, core, reference); arm-none-eabi-gcc 10.3.1 -Os, linked firmware minus an empty firmware; Cortex-M0+, M4F, M7"
+    },
+    {
+      "label": "Runs with less RAM (static + peak stack) than the reference",
+      "value": "725 / 837",
+      "command": "python benchmarks/compare.py && python benchmarks/report.py --summary",
+      "setup": "scikit-learn datasets iris, wine, breast_cancer, digits, diabetes; seeds 0, 1, 2; same fitted estimator for every tool; arm-none-eabi-gcc 10.3.1 -Os, linked firmware minus an empty firmware; Cortex-M0+, M4F, M7; stack painted and read back in QEMU"
+    },
+    {
+      "label": "Runs with fewer instructions per prediction than the reference",
+      "value": "767 / 837",
+      "command": "python benchmarks/compare.py && python benchmarks/report.py --summary",
+      "setup": "scikit-learn datasets iris, wine, breast_cancer, digits, diabetes; seeds 0, 1, 2; same fitted estimator for every tool; QEMU 6.2.0 mps2 boards, -icount shift=0: executed instructions, not cycle-accurate"
+    },
+    {
+      "label": "Same three counts against references that return the scikit-learn output on every input",
+      "value": "flash 577 / 579 ; RAM 552 / 579 ; instructions 561 / 579",
+      "command": "python benchmarks/compare.py && python benchmarks/report.py --summary",
+      "setup": "scikit-learn datasets iris, wine, breast_cancer, digits, diabetes; seeds 0, 1, 2; same fitted estimator for every tool; arm-none-eabi-gcc 10.3.1 -Os, linked firmware minus an empty firmware; Cortex-M0+, M4F, M7; QEMU 6.2.0 mps2 boards, -icount shift=0: executed instructions, not cycle-accurate"
+    },
+    {
+      "label": "Same semantics: runs where sklearn2c --vote majority is smaller than emlearn / micromlgen (flash, RAM, instructions)",
+      "value": "emlearn 108 / 108, 68 / 108, 108 / 108 ; micromlgen 72 / 72, 58 / 72, 43 / 72",
+      "command": "python benchmarks/compare.py && python benchmarks/report.py --summary",
+      "setup": "scikit-learn datasets iris, wine, breast_cancer, digits, diabetes; seeds 0, 1, 2; same fitted estimator for every tool; forest classifiers only; arm-none-eabi-gcc 10.3.1 -Os, linked firmware minus an empty firmware; Cortex-M0+, M4F, M7; QEMU 6.2.0 mps2 boards, -icount shift=0: executed instructions, not cycle-accurate; sklearn2c --vote majority differs from the majority-vote reference on 0 of 90,808 inputs"
+    },
+    {
+      "label": "RandomForestClassifier (10 trees) on Cortex-M0+, median flash / RAM / instructions",
+      "value": "3,376 / 32 / 441 (emlearn 4,774 / 92 / 3,274, m2cgen 10,512 / 1,224 / 11,321)",
+      "command": "python benchmarks/compare.py && python benchmarks/report.py --summary",
+      "setup": "scikit-learn datasets iris, wine, breast_cancer, digits, diabetes; seeds 0, 1, 2; same fitted estimator for every tool; arm-none-eabi-gcc 10.3.1 -Os, linked firmware minus an empty firmware; Cortex-M0+, M4F, M7; QEMU 6.2.0 mps2 boards, -icount shift=0: executed instructions, not cycle-accurate; Cortex-M0+ binary on the mps2-an385 board"
+    },
+    {
+      "label": "Fixed-point score loss against float, per (dataset, model), mean over seeds",
+      "value": "int16: mean -0.0005, worst +0.0015; int8: mean +0.0015, worst +0.0443",
+      "command": "python benchmarks/compare.py && python benchmarks/report.py --summary",
+      "setup": "scikit-learn datasets iris, wine, breast_cancer, digits, diabetes; seeds 0, 1, 2; same fitted estimator for every tool; test accuracy (R^2 for diabetes); calibrated on the training split"
+    }
+  ],
+  "limits": [
+    "Not smaller than every reference in every run: in the default exact mode, forests with mixed leaves take more flash than emlearn and micromlgen, which take a majority vote that does not reproduce predict(); with --vote majority sklearn2c is smaller in flash in every run but still loses RAM on Cortex-M4F and M7 in some runs and instructions to micromlgen on Cortex-M7.",
+    "Instruction counts come from QEMU and are not cycle counts; no measurement on hardware. The Cortex-M0+ binary runs on a Cortex-M3 board model because QEMU has no Cortex-M0+ board.",
+    "Fixed-point output is not label-exact, and on Cortex-M0+ its integer front end still makes it slower than float for tree models.",
+    "Integer class labels only (int32); string labels must be encoded with LabelEncoder first.",
+    "NaN (missing value) routing for HistGradientBoosting only; no categorical splits, no kernel SVM, KNN or predict_proba output; pipelines accept StandardScaler and MinMaxScaler steps only.",
+    "Linear classifiers accumulate in float32: inputs within the rounding bound of the decision boundary can flip label."
+  ],
+  "role": "Started as a team project. I now develop and maintain it alone.",
+  "repo": "https://github.com/Wassbdr/sklearn2c"
+}

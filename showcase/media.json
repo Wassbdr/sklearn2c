@@ -1,0 +1,72 @@
+{
+  "rebuild": "bash showcase/make_showcase.sh --video",
+  "font": {
+    "family": "JetBrains Mono",
+    "license": "SIL Open Font License 1.1",
+    "files": "showcase/video/fonts/"
+  },
+  "palette": {
+    "name": "Catppuccin Mocha",
+    "bg": "#1e1e2e",
+    "panel": "#181825",
+    "line": "#313244",
+    "fg": "#cdd6f4",
+    "dim": "#7f849c",
+    "accent": "#89b4fa",
+    "ok": "#a6e3a1",
+    "bad": "#f38ba8",
+    "warm": "#f9e2af"
+  },
+  "imagery": "terminal recordings and code-drawn graphics only; no stock or generated imagery",
+  "assets": [
+    {
+      "path": "showcase/demo.gif",
+      "kind": "hero_gif",
+      "bytes": 1082743,
+      "generated_by": [
+        "showcase/video/hero.tape"
+      ],
+      "description": "README first screen. Real terminal run: export a tree to C, verify it against predict(), run a forest as Cortex-M0+ firmware in QEMU.",
+      "codec": "gif",
+      "width": 1280,
+      "height": 720,
+      "seconds": 18.0
+    },
+    {
+      "path": "showcase/videos/demo.mp4",
+      "kind": "demo_video",
+      "bytes": 2938394,
+      "generated_by": [
+        "showcase/video/demo.tape",
+        "showcase/video/demo.py"
+      ],
+      "description": "Real terminal run with captions and zooms: train, export, verify, firmware labels in QEMU next to the scikit-learn labels, comparison with the two claims in focus, flash and RAM bars per core.",
+      "codec": "h264",
+      "width": 1920,
+      "height": 1080,
+      "seconds": 63.5
+    },
+    {
+      "path": "showcase/videos/demo_still.png",
+      "kind": "still",
+      "bytes": 120677,
+      "generated_by": [
+        "showcase/video/stills.py"
+      ],
+      "description": "Frame of demo.mp4, links to it from the README.",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "path": "showcase/poster.png",
+      "kind": "poster",
+      "bytes": 158442,
+      "generated_by": [
+        "showcase/make_poster.py"
+      ],
+      "description": "Python model, generated C and the comparison table.",
+      "width": 1280,
+      "height": 720
+    }
+  ]
+}

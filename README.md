@@ -1,123 +1,90 @@
 # sklearn2c
 
-**Transpile trained scikit-learn models to dependency-free C code, and deploy ML on any microcontroller.**
+**Transpile a fitted scikit-learn estimator or Pipeline into a single dependency-free C99 file for microcontrollers, with bit-verified parity against `model.predict()`.** Supports trees, forests, gradient boosting, linear models, MLPs and scaler pipelines in `float` (default) or `int16`/`int8` fixed point.
+
+![sklearn2c exports a tree to C, checks it against predict() and runs a forest as Cortex-M0+ firmware in QEMU (real run)](showcase/demo.gif)
+
+[![Demo video: train, export, verify, firmware in QEMU, comparison](showcase/videos/demo_still.png)](showcase/videos/demo.mp4)
+
+## Quickstart
 
 ```bash
-python transpile_simple_model.py model.joblib
-# → generated_model.c  (pure C, no libraries, compiles anywhere)
+pip install .                                    # Python >= 3.9; gcc on PATH for --verify
+python examples/train_fault_classifier.py        # synthetic sensor data, labels 10/20/30 -> fault_tree.joblib
+sklearn2c fault_tree.joblib -o fault_tree.c --verify-data fault_test.csv --selftest fault_selftest.c
+gcc -std=c99 -Wall -Wextra -Werror fault_tree.c fault_selftest.c -o fault_selftest && ./fault_selftest
 ```
 
----
+## Measured parity and Cortex-M0+ footprint
 
-## Why
+Evaluated on 153 fitted models across five scikit-learn datasets (`iris`, `wine`, `breast_cancer`, `digits`, `diabetes`; seeds `0, 1, 2`), passing the exact same fitted estimator to every transpiler ([full report, `--vote majority` comparison and int16/int8 accuracy tables](benchmarks/results/compare.md)):
 
-scikit-learn doesn't run on microcontrollers, and existing solutions (ONNX, TFLite Micro) require a runtime that adds significant flash/RAM overhead. sklearn2c **walks the trained model's internal parameters** and hard-codes them as a pure C function. There is no interpreter, no memory allocation, and no dependency beyond `stdio.h`.
+### 1. Parity with `scikit-learn` (`predict()`)
 
-The output compiles with `gcc`, `arm-none-eabi-gcc`, or any standard C compiler and drops directly into Arduino, STM32, ESP32 firmware.
+Checked on compiled C binaries across test rows, random probes, exact float32 split boundaries (`<= cut` vs `+1 ulp`), and `NaN` rows for `HistGradientBoosting`:
 
-## Supported Models
+| Tool | Models converted | Models with a mismatch | Inputs that differ / checked |
+|---|---:|---:|---:|
+| **sklearn2c** | **153** | **0** | **0 / 283,523** |
+| m2cgen `0.10.0` | 84 | 1 | 2 / 158,826 |
+| emlearn `0.23.2` | 69 | 55 | 9,175 / 141,465 |
+| micromlgen `1.1.28` | 54 | 14 | 7,347 / 97,440 |
+| tl2cgen `1.0.0` | 72 | 16 | 1,433 / 188,092 |
 
-| Model | Output type | Generated function |
-|---|---|---|
-| `LinearRegression` | `float` | `float predict(float *features, int n)` |
-| `LogisticRegression` | `int` | `int predict(float *features, int n)` |
-| `DecisionTreeClassifier` | `int` | `int predict(float *features, int n)` |
+Across all 837 `(dataset, model, seed, core, reference)` pairs on Cortex-M0+, M4F and M7 (`arm-none-eabi-gcc -Os`, QEMU `mps2`), `sklearn2c` uses strictly less flash on **758 / 837** runs, less RAM (static + painted peak stack) on **725 / 837**, and fewer instructions on **767 / 837** (**577 / 579** flash, **552 / 579** RAM, **561 / 579** instructions against references that agree with `predict()`).
 
-## Quick Start
+### 2. Representative Cortex-M0+ footprint (flash B / RAM B / QEMU instructions)
 
-```bash
-# 1. Install
-pip install scikit-learn pandas joblib numpy
+Medians across datasets and seeds on ARMv6-M (`-Os`, no FPU):
 
-# 2. Train a model
-python train_model.py             # LinearRegression on house prices
-python train_decision_tree.py     # DecisionTree on student data
+| Estimator family | **sklearn2c** | m2cgen | emlearn | micromlgen | tl2cgen |
+|---|---:|---:|---:|---:|---:|
+| `DecisionTreeClassifier` | **142 / 12 / 20** | 1,224 / 296 / 984 | 706 / 76 / 218 | 1,568 / 56 / 224 | n/a |
+| `RandomForestClassifier` | **3,376 / 32 / 441** | 10,512 / 1,224 / 11,321 | 4,774 / 92 / 3,274 | 6,506 / 116 / 4,222 | 14,206 / 324 / 11,583 |
+| `HistGradientBoostingClassifier` | **16,756 / 48 / 2,110** | n/a | n/a | n/a | 25,952 / 404 / 25,704 |
+| `LogisticRegression` | **3,496 / 88 / 7,040** | 6,744 / 356 / 15,240 | n/a | 3,716 / 272 / 9,157 | n/a |
+| `MLPClassifier` | **3,790 / 208 / 76,536** | n/a | 9,004 / 560 / 86,191 | n/a | n/a |
+| `Ridge` | **1,788 / 72 / 1,997** | 3,816 / 184 / 4,317 | n/a | n/a | n/a |
 
-# 3. Transpile to C
-python transpile_simple_model.py regression.joblib
-# → generated_model.c
+Where `sklearn2c` is larger: on mixed-leaf forests in default `exact` mode, preserving `predict()` class-probability sums takes more flash than one-vote-per-tree (`emlearn`/`micromlgen`). Passing `--vote majority` switches to one-vote-per-tree and wins **108 / 108** flash comparisons against `emlearn` (**72 / 72** vs `micromlgen`), while losing 4 bytes of stack on some M4F/M7 runs where `emlearn` uses hardware FPU compares.
 
-# 4. Compile and run
-gcc generated_model.c -o model && ./model
-
-# 5. Copy predict() into your Arduino/firmware sketch
-```
-
-## Generated Code Example
-
-Decision tree with depth 3 produces clean, readable C:
+## C ABI, `--selftest` and Python API
 
 ```c
-int predict(float *features, int n_features) {
-    if (features[1] <= -0.2990f) {
-        if (features[0] <= -0.0770f) {
-            return 1;
-        } else {
-            return 0;
-        }
-    } else {
-        return 2;
-    }
-}
+#include <stdint.h>
+extern int32_t model_predict(const float *x);   /* classifiers return classes_[idx]; regressors return float */
+
+float x[4] = {0.41f, 1.2f, 3.9f, 41.0f};
+int32_t fault = model_predict(x);               /* 10, 20 or 30 */
 ```
 
-Linear/logistic regression:
+- **Zero runtime dependencies:** one C99 translation unit, `const` tables in flash, no `malloc`, no recursion, no mutable globals (`<stdint.h>` only; `<math.h>` only for `tanh`/`logistic` MLPs).
+- **Target self-test (`--selftest FILE.c`):** emits a standalone 5-vector C99 harness with reference `scikit-learn` outputs (exact `int32_t` labels for classifiers, `REG_RTOL` / `MLP_RTOL` bounds for regressors) so you can compile and verify parity directly on your cross-compiler, simulator or target MCU (`PASS 5/5`).
+- **Fixed-point quantization (`--quantize int8|int16 --calibration X.npy`):** exports integer `model_quantize` (pure integer bit-unpacking, zero soft-float calls) and `model_predict_q` (cuts `digits` `MLPClassifier` from 197,460 to 19,004 instructions on Cortex-M0+).
+- **Scaler folding:** `Pipeline` steps (`StandardScaler`, `MinMaxScaler`) are folded into split thresholds or first-layer weights at transpile time with zero runtime overhead.
 
-```c
-float prediction(float *features, int n_features) {
-    float result = 150432.123f;           // intercept
-    result += features[0] * 85.34f;
-    result += features[1] * -312.77f;
-    return result;
-}
+```python
+from sklearn2c import emit_selftest, transpile, verify_predictions
+
+c_source = transpile(model, prefix="motor")
+report = verify_predictions(model, c_source, X_test, prefix="motor")
+assert report.ok, report.summary()
+selftest_c = emit_selftest(model, X_test, prefix="motor")
 ```
 
-> Note: regression models generate a function named `prediction()`, decision trees generate `predict()`.
+## Numeric contract & bare-metal tutorial
 
+- **Tree splits without FPU:** thresholds are lowered to the largest `float32 <= threshold` and compared on IEEE-754 integer bit patterns, matching `scikit-learn`'s `(double)x <= threshold` on every finite `float32` input without soft-float calls.
+- **Tolerances:** classification is exact (`0` mismatches); float regression matches within `1e-5 * max(1, |y|, sum|w_i x_i|)` (`1e-4` for multi-layer float32 MLPs).
+- **Supported estimators:** `DecisionTree*`, `ExtraTree*`, `RandomForest*`, `ExtraTrees*`, `GradientBoosting*`, `HistGradientBoosting*` (numerical features, `NaN` routed), `LinearRegression`, `Ridge`, `Lasso`, `ElasticNet`, `LogisticRegression`, `RidgeClassifier`, `LinearSVC`, `MLPClassifier`, `MLPRegressor`, optionally behind `StandardScaler` / `MinMaxScaler`.
+- **Firmware walkthrough ([`docs/tutorial.md`](docs/tutorial.md)):** [`examples/firmware/`](examples/firmware) links a 20-tree forest with bare-metal startup code and runs it on Cortex-M0+, M4F and M7 in QEMU (`cd examples/firmware && make check`).
 
-## Deploy on Arduino
+## Limits
 
-Copy the generated `predict()` into your sketch, no libraries needed:
-
-```cpp
-// paste generated predict() here
-
-void loop() {
-    float sensors[2] = { analogRead(A0) / 1023.0f, analogRead(A1) / 1023.0f };
-    float pred = predict(sensors, 2);
-    Serial.println(pred);
-    delay(1000);
-}
-```
-
-## How It Works
-
-1. Load the `.joblib` model with Python
-2. Introspect internal parameters (coefficients, tree nodes, thresholds)
-3. Generate C source with parameters as compile-time constants
-4. The `predict()` function is a series of branches / dot products, with no loops over parameters
-
-## Project Structure
-
-```
-sklearn2c/
-├── transpile_simple_model.py    # Core transpiler
-├── train_model.py               # Example: LinearRegression
-├── train_logistic.py            # Example: LogisticRegression
-├── train_decision_tree.py       # Example: DecisionTree
-├── generated_model.c            # Example output
-├── houses.csv / students.csv    # Sample datasets
-└── README.md
-```
-
-## Roadmap
-
-- [ ] `RandomForestClassifier` (ensemble of trees)
-- [ ] `SVC` with RBF kernel
-- [ ] `MLPClassifier` (dense layers)
-- [ ] Automated flash/RAM size estimation
-- [ ] Arduino `.ino` file output
+- Classifiers require integer-valued `classes_` in the `int32_t` range (encode string labels with `LabelEncoder` on the host).
+- `NaN` routing is supported on `HistGradientBoosting` only; categorical splits, multi-output models, kernel SVMs, KNN and `predict_proba` are rejected explicitly.
+- Instruction counts come from QEMU `-icount` (executed instructions, not cycle-accurate hardware counters). `.joblib` files use pickle: load trusted artifacts only.
 
 ## License
 
-MIT
+MIT, see [`LICENSE`](LICENSE) and [`CHANGELOG.md`](CHANGELOG.md).

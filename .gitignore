@@ -35,3 +35,18 @@ Thumbs.db
 
 # Logs
 *.log
+
+# sklearn2c outputs (regenerate with the examples)
+*.joblib
+fault_test.csv
+generated_model.c
+/out/
+showcase/work/
+benchmarks/results/parity_quick.*
+benchmarks/results/compare_quick*
+tmp/
+examples/firmware/firmware.elf
+examples/firmware/model.c
+examples/firmware/rows.h
+examples/firmware/expected.txt
+examples/firmware/got.txt
