@@ -1,0 +1,293 @@
+{
+  "setup": {
+    "data": "make_classification(2000, 8 features, 3 classes -> labels 10/20/30) and make_regression(2000, 8 features, noise=10), random_state=0, 75/25 split",
+    "compared": "held-out test rows (500) + 500 random rows + split-boundary probes (float32 on each threshold and one ulp above)",
+    "hardware": "x86 VM, not a microcontroller: Intel(R) Xeon(R) Processor",
+    "compiler": "gcc 11.4.0 (-O2 for latency, -Os for size)",
+    "arm_compiler": "arm-none-eabi-gcc 10.3.1 -Os -mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16",
+    "versions": "python 3.10.12, scikit-learn 1.7.2, numpy 2.2.6, sklearn2c 0.3.0",
+    "regression_tolerance": "|C - sklearn| <= 1e-5 * max(1, |y|, sum|w*x|)",
+    "latency": "best of 7 passes over the 500 test rows, per sample, single thread"
+  },
+  "rows": [
+    {
+      "model": "DecisionTreeClassifier",
+      "params": "max_depth=8",
+      "task": "classification",
+      "n_samples": 1176,
+      "n_mismatches": 0,
+      "max_abs_error": null,
+      "x86_64_object_bytes": 1188,
+      "latency_ns": 3.76,
+      "c_lines": 400,
+      "cortex_m4_flash_bytes": 1192,
+      "cortex_m4_static_ram_bytes": 0,
+      "cortex_m4_stack_bytes": 24
+    },
+    {
+      "model": "ExtraTreeClassifier",
+      "params": "max_depth=8",
+      "task": "classification",
+      "n_samples": 1078,
+      "n_mismatches": 0,
+      "max_abs_error": null,
+      "x86_64_object_bytes": 588,
+      "latency_ns": 2.502,
+      "c_lines": 204,
+      "cortex_m4_flash_bytes": 496,
+      "cortex_m4_static_ram_bytes": 0,
+      "cortex_m4_stack_bytes": 20
+    },
+    {
+      "model": "RandomForestClassifier",
+      "params": "50 trees, max_depth=8",
+      "task": "classification",
+      "n_samples": 5000,
+      "n_mismatches": 0,
+      "max_abs_error": null,
+      "x86_64_object_bytes": 71772,
+      "latency_ns": 816.549,
+      "c_lines": 18823,
+      "cortex_m4_flash_bytes": 74324,
+      "cortex_m4_static_ram_bytes": 0,
+      "cortex_m4_stack_bytes": 828
+    },
+    {
+      "model": "ExtraTreesClassifier",
+      "params": "50 trees, max_depth=8",
+      "task": "classification",
+      "n_samples": 5000,
+      "n_mismatches": 0,
+      "max_abs_error": null,
+      "x86_64_object_bytes": 70421,
+      "latency_ns": 772.18,
+      "c_lines": 16634,
+      "cortex_m4_flash_bytes": 72076,
+      "cortex_m4_static_ram_bytes": 0,
+      "cortex_m4_stack_bytes": 796
+    },
+    {
+      "model": "LogisticRegression",
+      "params": "3 classes",
+      "task": "classification",
+      "n_samples": 1000,
+      "n_mismatches": 0,
+      "max_abs_error": null,
+      "x86_64_object_bytes": 827,
+      "latency_ns": 6.745,
+      "c_lines": 70,
+      "cortex_m4_flash_bytes": 520,
+      "cortex_m4_static_ram_bytes": 0,
+      "cortex_m4_stack_bytes": 32
+    },
+    {
+      "model": "RidgeClassifier",
+      "params": "3 classes",
+      "task": "classification",
+      "n_samples": 1000,
+      "n_mismatches": 0,
+      "max_abs_error": null,
+      "x86_64_object_bytes": 827,
+      "latency_ns": 6.5,
+      "c_lines": 70,
+      "cortex_m4_flash_bytes": 520,
+      "cortex_m4_static_ram_bytes": 0,
+      "cortex_m4_stack_bytes": 32
+    },
+    {
+      "model": "LinearSVC",
+      "params": "3 classes",
+      "task": "classification",
+      "n_samples": 1000,
+      "n_mismatches": 0,
+      "max_abs_error": null,
+      "x86_64_object_bytes": 827,
+      "latency_ns": 6.596,
+      "c_lines": 70,
+      "cortex_m4_flash_bytes": 520,
+      "cortex_m4_static_ram_bytes": 0,
+      "cortex_m4_stack_bytes": 32
+    },
+    {
+      "model": "DecisionTreeRegressor",
+      "params": "max_depth=8",
+      "task": "regression",
+      "n_samples": 1464,
+      "n_mismatches": 0,
+      "max_abs_error": 8.840276905175415e-06,
+      "x86_64_object_bytes": 5523,
+      "latency_ns": 3.548,
+      "c_lines": 962,
+      "cortex_m4_flash_bytes": 5348,
+      "cortex_m4_static_ram_bytes": 0,
+      "cortex_m4_stack_bytes": 12
+    },
+    {
+      "model": "ExtraTreeRegressor",
+      "params": "max_depth=8",
+      "task": "regression",
+      "n_samples": 1344,
+      "n_mismatches": 0,
+      "max_abs_error": 8.350996040462633e-06,
+      "x86_64_object_bytes": 4149,
+      "latency_ns": 3.086,
+      "c_lines": 722,
+      "cortex_m4_flash_bytes": 3524,
+      "cortex_m4_static_ram_bytes": 0,
+      "cortex_m4_stack_bytes": 12
+    },
+    {
+      "model": "RandomForestRegressor",
+      "params": "50 trees, max_depth=8",
+      "task": "regression",
+      "n_samples": 5000,
+      "n_mismatches": 0,
+      "max_abs_error": 2.1470305142656798e-05,
+      "x86_64_object_bytes": 156561,
+      "latency_ns": 1089.97,
+      "c_lines": 41790,
+      "cortex_m4_flash_bytes": 204400,
+      "cortex_m4_static_ram_bytes": 0,
+      "cortex_m4_stack_bytes": 668
+    },
+    {
+      "model": "ExtraTreesRegressor",
+      "params": "50 trees, max_depth=8",
+      "task": "regression",
+      "n_samples": 5000,
+      "n_mismatches": 0,
+      "max_abs_error": 2.4809019038229962e-05,
+      "x86_64_object_bytes": 128762,
+      "latency_ns": 817.387,
+      "c_lines": 34182,
+      "cortex_m4_flash_bytes": 152288,
+      "cortex_m4_static_ram_bytes": 0,
+      "cortex_m4_stack_bytes": 644
+    },
+    {
+      "model": "LinearRegression",
+      "params": "",
+      "task": "regression",
+      "n_samples": 1000,
+      "n_mismatches": 0,
+      "max_abs_error": 6.103515625e-05,
+      "x86_64_object_bytes": 354,
+      "latency_ns": 2.457,
+      "c_lines": 31,
+      "cortex_m4_flash_bytes": 164,
+      "cortex_m4_static_ram_bytes": 0,
+      "cortex_m4_stack_bytes": 16
+    },
+    {
+      "model": "Ridge",
+      "params": "alpha=1",
+      "task": "regression",
+      "n_samples": 1000,
+      "n_mismatches": 0,
+      "max_abs_error": 6.103515625e-05,
+      "x86_64_object_bytes": 354,
+      "latency_ns": 2.515,
+      "c_lines": 31,
+      "cortex_m4_flash_bytes": 164,
+      "cortex_m4_static_ram_bytes": 0,
+      "cortex_m4_stack_bytes": 16
+    },
+    {
+      "model": "Lasso",
+      "params": "alpha=0.1",
+      "task": "regression",
+      "n_samples": 1000,
+      "n_mismatches": 0,
+      "max_abs_error": 0.0001220703125,
+      "x86_64_object_bytes": 333,
+      "latency_ns": 2.232,
+      "c_lines": 30,
+      "cortex_m4_flash_bytes": 148,
+      "cortex_m4_static_ram_bytes": 0,
+      "cortex_m4_stack_bytes": 16
+    },
+    {
+      "model": "ElasticNet",
+      "params": "alpha=0.1",
+      "task": "regression",
+      "n_samples": 1000,
+      "n_mismatches": 0,
+      "max_abs_error": 6.103515625e-05,
+      "x86_64_object_bytes": 333,
+      "latency_ns": 2.133,
+      "c_lines": 30,
+      "cortex_m4_flash_bytes": 148,
+      "cortex_m4_static_ram_bytes": 0,
+      "cortex_m4_stack_bytes": 16
+    }
+  ],
+  "linear_boundary_stress": {
+    "model": "LogisticRegression (binary)",
+    "n_samples": 2100,
+    "sklearn_coef_dtype": "float64",
+    "sklearn_decision_function_dtype": "float64",
+    "bound": {
+      "float": 5.960468030254859e-07,
+      "double": 1.1102230246251577e-15
+    },
+    "flips_total": {
+      "sklearn.predict": 0,
+      "C float": 123,
+      "C double": 0
+    },
+    "flips_beyond_bound": {
+      "C float": 0,
+      "C double": 0
+    },
+    "bins": [
+      {
+        "r_min": 0.0,
+        "r_max": 1e-08,
+        "n": 226,
+        "sklearn.predict": 0,
+        "C float": 104,
+        "C double": 0
+      },
+      {
+        "r_min": 1e-08,
+        "r_max": 1e-07,
+        "n": 242,
+        "sklearn.predict": 0,
+        "C float": 19,
+        "C double": 0
+      },
+      {
+        "r_min": 1e-07,
+        "r_max": 1e-06,
+        "n": 576,
+        "sklearn.predict": 0,
+        "C float": 0,
+        "C double": 0
+      },
+      {
+        "r_min": 1e-06,
+        "r_max": 1e-05,
+        "n": 602,
+        "sklearn.predict": 0,
+        "C float": 0,
+        "C double": 0
+      },
+      {
+        "r_min": 1e-05,
+        "r_max": 0.0001,
+        "n": 313,
+        "sklearn.predict": 0,
+        "C float": 0,
+        "C double": 0
+      },
+      {
+        "r_min": 0.0001,
+        "r_max": null,
+        "n": 141,
+        "sklearn.predict": 0,
+        "C float": 0,
+        "C double": 0
+      }
+    ]
+  }
+}

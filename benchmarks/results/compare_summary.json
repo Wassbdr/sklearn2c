@@ -1,0 +1,263 @@
+{
+  "parity_ok": true,
+  "parity": {
+    "sklearn2c": {
+      "models": 153,
+      "models_with_mismatch": 0,
+      "mismatches": 0,
+      "inputs": 283523
+    },
+    "sklearn2c inline": {
+      "models": 72,
+      "models_with_mismatch": 0,
+      "mismatches": 0,
+      "inputs": 188092
+    },
+    "m2cgen": {
+      "models": 84,
+      "models_with_mismatch": 1,
+      "mismatches": 2,
+      "inputs": 158826
+    },
+    "emlearn": {
+      "models": 69,
+      "models_with_mismatch": 55,
+      "mismatches": 9175,
+      "inputs": 141465
+    },
+    "micromlgen": {
+      "models": 54,
+      "models_with_mismatch": 14,
+      "mismatches": 7347,
+      "inputs": 97440
+    },
+    "tl2cgen": {
+      "models": 72,
+      "models_with_mismatch": 16,
+      "mismatches": 1433,
+      "inputs": 188092
+    }
+  },
+  "sklearn2c": {
+    "flash": [
+      758,
+      837
+    ],
+    "ram": [
+      725,
+      837
+    ],
+    "insn": [
+      767,
+      837
+    ]
+  },
+  "sklearn2c, exact references": {
+    "flash": [
+      577,
+      579
+    ],
+    "ram": [
+      552,
+      579
+    ],
+    "insn": [
+      561,
+      579
+    ]
+  },
+  "sklearn2c inline": {
+    "flash": [
+      758,
+      837
+    ],
+    "ram": [
+      675,
+      837
+    ],
+    "insn": [
+      794,
+      837
+    ]
+  },
+  "sklearn2c inline, exact references": {
+    "flash": [
+      577,
+      579
+    ],
+    "ram": [
+      541,
+      579
+    ],
+    "insn": [
+      578,
+      579
+    ]
+  },
+  "majority_agreement": {
+    "sklearn2c majority": {
+      "models": 36,
+      "inputs": 90808,
+      "mismatches": 0,
+      "predict_mismatches": 7498
+    },
+    "emlearn": {
+      "models": 36,
+      "inputs": 90808,
+      "mismatches": 641,
+      "predict_mismatches": 7957
+    },
+    "micromlgen": {
+      "models": 24,
+      "inputs": 55948,
+      "mismatches": 0,
+      "predict_mismatches": 3918
+    },
+    "sklearn2c": {
+      "models": 36,
+      "inputs": 90808,
+      "mismatches": 7498,
+      "predict_mismatches": 0
+    }
+  },
+  "majority": {
+    "emlearn, all": {
+      "flash": [
+        108,
+        108
+      ],
+      "ram": [
+        68,
+        108
+      ],
+      "insn": [
+        108,
+        108
+      ]
+    },
+    "emlearn, mixed leaves": {
+      "flash": [
+        105,
+        105
+      ],
+      "ram": [
+        67,
+        105
+      ],
+      "insn": [
+        105,
+        105
+      ]
+    },
+    "micromlgen, all": {
+      "flash": [
+        72,
+        72
+      ],
+      "ram": [
+        58,
+        72
+      ],
+      "insn": [
+        43,
+        72
+      ]
+    },
+    "micromlgen, mixed leaves": {
+      "flash": [
+        33,
+        33
+      ],
+      "ram": [
+        25,
+        33
+      ],
+      "insn": [
+        19,
+        33
+      ]
+    }
+  },
+  "meta": {
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "datasets": [
+      "iris",
+      "wine",
+      "breast_cancer",
+      "digits",
+      "diabetes"
+    ],
+    "target_rows": 40,
+    "target_reps": 10,
+    "opt": "-Os",
+    "cores": {
+      "m0plus": {
+        "name": "Cortex-M0+",
+        "flags": [
+          "-mcpu=cortex-m0plus",
+          "-mthumb"
+        ],
+        "qemu_machine": "mps2-an385"
+      },
+      "m4f": {
+        "name": "Cortex-M4F",
+        "flags": [
+          "-mcpu=cortex-m4",
+          "-mthumb",
+          "-mfloat-abi=hard",
+          "-mfpu=fpv4-sp-d16"
+        ],
+        "qemu_machine": "mps2-an386"
+      },
+      "m7": {
+        "name": "Cortex-M7",
+        "flags": [
+          "-mcpu=cortex-m7",
+          "-mthumb",
+          "-mfloat-abi=hard",
+          "-mfpu=fpv5-d16"
+        ],
+        "qemu_machine": "mps2-an500"
+      }
+    },
+    "versions": {
+      "sklearn2c": "0.3.0",
+      "scikit-learn": "1.7.2",
+      "numpy": "2.2.6",
+      "m2cgen": "0.10.0",
+      "emlearn": "0.23.2",
+      "micromlgen": "1.1.28",
+      "tl2cgen": "1.0.0",
+      "treelite": "4.7.2",
+      "arm-none-eabi-gcc": "arm-none-eabi-gcc (15:10.3-2021.07-4) 10.3.1 20210621 (release)",
+      "qemu": "QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)",
+      "host": "x86_64, gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0"
+    },
+    "minutes": 16.4
+  },
+  "rf_m0plus_medians": {
+    "sklearn2c": {
+      "flash": "3,376",
+      "ram": "32",
+      "insn": "441"
+    },
+    "emlearn": {
+      "flash": "4,774",
+      "ram": "92",
+      "insn": "3,274"
+    },
+    "m2cgen": {
+      "flash": "10,512",
+      "ram": "1,224",
+      "insn": "11,321"
+    }
+  },
+  "quant_loss": {
+    "sklearn2c int16": "mean -0.0005, worst +0.0015",
+    "sklearn2c int8": "mean +0.0015, worst +0.0443"
+  }
+}
