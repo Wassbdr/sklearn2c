@@ -47,6 +47,19 @@
       "seconds": 63.5
     },
     {
+      "path": "showcase/videos/explainer.mp4",
+      "kind": "explainer_video",
+      "bytes": 2005117,
+      "generated_by": [
+        "showcase/video/explainer.py"
+      ],
+      "description": "Motion design: a decision tree becomes integer compares in C, the packed forest vote, flash and RAM against the references from benchmarks/results/compare_summary.json.",
+      "codec": "h264",
+      "width": 1920,
+      "height": 1080,
+      "seconds": 62.0
+    },
+    {
       "path": "showcase/videos/demo_still.png",
       "kind": "still",
       "bytes": 120677,
@@ -54,6 +67,17 @@
         "showcase/video/stills.py"
       ],
       "description": "Frame of demo.mp4, links to it from the README.",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "path": "showcase/videos/explainer_still.png",
+      "kind": "still",
+      "bytes": 215788,
+      "generated_by": [
+        "showcase/video/stills.py"
+      ],
+      "description": "Frame of explainer.mp4, links to it from the README.",
       "width": 1280,
       "height": 720
     },

@@ -1,16 +1,11 @@
 #!/usr/bin/env python3
 """Write showcase/showcase.json from the measured results (no hand-typed numbers)."""
 import json
-from collections import defaultdict
-from statistics import median
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 summ = json.loads((ROOT / "benchmarks" / "results" / "compare_summary.json").read_text())
-cmp_file = ROOT / "benchmarks" / "results" / "compare.json"
-cmp_ = json.loads(cmp_file.read_text()) if cmp_file.is_file() else None
-meta = cmp_["meta"] if cmp_ else summ["meta"]
-rows = [r for r in cmp_["rows"] if r.get("supported")] if cmp_ else []
+meta = summ["meta"]
 par = summ["parity"]
 CMD = "python benchmarks/compare.py && python benchmarks/report.py --summary"
 data = (f"scikit-learn datasets {', '.join(meta['datasets'])}; seeds {', '.join(map(str, meta['seeds']))}; "
@@ -28,22 +23,12 @@ def wins_of(v):
     return f"{v[0]} / {v[1]}"
 
 
-def med(model, tool, core, k):
-    if not rows:
-        return summ["rf_m0plus_medians"][tool][k]
-    v = [r["cores"][core]["ram_static"] + r["cores"][core]["stack"] if k == "ram" else r["cores"][core][k]
-         for r in rows if r["model"] == model and r["tool"] == tool]
-    return f"{median(v):,.0f}"
+def med(tool, core, k):
+    return f"{summ['rf_medians']['cores'][core][tool][k]:,.0f}"
 
 
 def loss(q):
-    if not rows:
-        return summ["quant_loss"][q]
-    by = defaultdict(lambda: defaultdict(list))
-    for r in rows:
-        by[(r["dataset"], r["model"])][r["tool"]].append(r["score"])
-    d = [sum(t["sklearn2c"]) / len(t["sklearn2c"]) - sum(t[q]) / len(t[q]) for t in by.values() if q in t]
-    return f"mean {sum(d) / len(d):+.4f}, worst {max(d):+.4f}"
+    return summ["quant_loss"][q]
 
 
 refs = ", ".join(f"{t} {par[t]['mismatches']:,} / {par[t]['inputs']:,}" for t in ["m2cgen", "emlearn", "micromlgen", "tl2cgen"])
@@ -73,9 +58,9 @@ results = [
                               f"from the majority-vote reference on {summ['majority_agreement']['sklearn2c majority']['mismatches']} "
                               f"of {summ['majority_agreement']['sklearn2c majority']['inputs']:,} inputs"},
     {"label": f"{RF} (10 trees) on Cortex-M0+, median flash / RAM / instructions",
-     "value": " / ".join(med(RF, "sklearn2c", "m0plus", k) for k in ("flash", "ram", "insn")) + " (emlearn "
-              + " / ".join(med(RF, "emlearn", "m0plus", k) for k in ("flash", "ram", "insn")) + ", m2cgen "
-              + " / ".join(med(RF, "m2cgen", "m0plus", k) for k in ("flash", "ram", "insn")) + ")",
+     "value": " / ".join(med("sklearn2c", "m0plus", k) for k in ("flash", "ram", "insn")) + " (emlearn "
+              + " / ".join(med("emlearn", "m0plus", k) for k in ("flash", "ram", "insn")) + ", m2cgen "
+              + " / ".join(med("m2cgen", "m0plus", k) for k in ("flash", "ram", "insn")) + ")",
      "command": CMD, "setup": f"{data}; {build}; {qemu}; Cortex-M0+ binary on the mps2-an385 board"},
     {"label": "Fixed-point score loss against float, per (dataset, model), mean over seeds",
      "value": f"int16: {loss('sklearn2c int16')}; int8: {loss('sklearn2c int8')}", "command": CMD,
@@ -99,11 +84,11 @@ doc = {
     "stack": ["Python", "scikit-learn", "NumPy", "C99", "gcc", "arm-none-eabi-gcc", "QEMU", "ctypes", "pytest",
               "GitHub Actions"],
     "demo": {
-        "gif": "showcase/demo.gif", "mp4": "showcase/videos/demo.mp4",
+        "gif": "showcase/demo.gif", "mp4": "showcase/videos/demo.mp4", "explainer": "showcase/videos/explainer.mp4",
         "poster": "showcase/poster.png", "media": "showcase/media.json", "kind": "live",
         "caption": "Real terminal runs. GIF: export a tree to C, check it against scikit-learn, run a wine forest as "
                    "bare-metal Cortex-M0+ firmware in QEMU. demo.mp4 adds training, int8 export and the comparison "
-                   "with m2cgen, emlearn, micromlgen and TL2cgen.",
+                   "with m2cgen, emlearn, micromlgen and TL2cgen. explainer.mp4 is drawn by code from the results.",
     },
     "reproduce": ["pip install '.[test,bench]'", "python -m pytest",
                   "python benchmarks/compare.py && python benchmarks/report.py --summary",

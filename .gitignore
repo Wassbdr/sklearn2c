@@ -50,3 +50,4 @@ examples/firmware/model.c
 examples/firmware/rows.h
 examples/firmware/expected.txt
 examples/firmware/got.txt
+benchmarks/results/compare.json

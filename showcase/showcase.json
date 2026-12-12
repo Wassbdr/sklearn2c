@@ -19,10 +19,11 @@
   "demo": {
     "gif": "showcase/demo.gif",
     "mp4": "showcase/videos/demo.mp4",
+    "explainer": "showcase/videos/explainer.mp4",
     "poster": "showcase/poster.png",
     "media": "showcase/media.json",
     "kind": "live",
-    "caption": "Real terminal runs. GIF: export a tree to C, check it against scikit-learn, run a wine forest as bare-metal Cortex-M0+ firmware in QEMU. demo.mp4 adds training, int8 export and the comparison with m2cgen, emlearn, micromlgen and TL2cgen."
+    "caption": "Real terminal runs. GIF: export a tree to C, check it against scikit-learn, run a wine forest as bare-metal Cortex-M0+ firmware in QEMU. demo.mp4 adds training, int8 export and the comparison with m2cgen, emlearn, micromlgen and TL2cgen. explainer.mp4 is drawn by code from the results."
   },
   "reproduce": [
     "pip install '.[test,bench]'",

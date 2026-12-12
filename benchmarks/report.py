@@ -14,6 +14,7 @@ from statistics import median
 OUT = Path(__file__).resolve().parent / "results"
 REFS = ["m2cgen", "emlearn", "micromlgen", "tl2cgen"]
 OURS = ["sklearn2c", "sklearn2c inline"]
+RF = "RandomForestClassifier"
 METRICS = [("flash", "flash"), ("ram", "RAM"), ("insn", "instructions")]
 
 
@@ -278,6 +279,22 @@ def render(data) -> tuple[str, dict]:
             cells.append(f"{median(r['x86_ns'] for r in rs):.0f}" if rs else "")
         w(f"| {m} | " + " | ".join(cells) + " |")
     w("")
+
+    # ---- figures the showcase reads, so it renders from this summary alone ----
+    rf = [r for r in ok if r["model"] == RF]
+    verdict["rf_medians"] = {
+        "model": RF, "runs": sum(r["tool"] == "sklearn2c" for r in rf),
+        "datasets": [d for d in meta["datasets"] if any(r["dataset"] == d for r in rf)],
+        "cores": {c: {t: {k: round(median(cell(r, c, k) for r in rf if r["tool"] == t), 2) for k, _ in METRICS}
+                      for t in ["sklearn2c", *REFS] if any(r["tool"] == t for r in rf)} for c in cores}}
+    scores = defaultdict(lambda: defaultdict(list))
+    for r in ok:
+        scores[(r["dataset"], r["model"])][r["tool"]].append(r["score"])
+    verdict["quant_loss"] = {}
+    for q in ("sklearn2c int16", "sklearn2c int8"):
+        d = [sum(t["sklearn2c"]) / len(t["sklearn2c"]) - sum(t[q]) / len(t[q]) for t in scores.values() if q in t]
+        verdict["quant_loss"][q] = f"mean {sum(d) / len(d):+.4f}, worst {max(d):+.4f}"
+    verdict["meta"] = meta
     return "\n".join(L), verdict
 
 
@@ -299,28 +316,25 @@ def print_summary(verdict):
             line(ref, verdict["majority"][f"{ref}, all"])
 
 
-def print_bars(data, model="RandomForestClassifier", width=28, delay=0.012):
-    """Median flash and RAM of one model per core as text bars (log scale), drawn tool by tool."""
+def print_bars(verdict, width=28, delay=0.012):
+    """Median flash and RAM of the random forest per core as text bars (log scale), drawn tool by tool."""
     import math
     import sys
     import time
 
-    rows = [r for r in data["rows"] if r.get("supported") and r["model"] == model]
-    tools = [t for t in ["sklearn2c", *REFS] if any(r["tool"] == t for r in rows)]
-    med = {(t, c, k): median(cell(r, c, k) for r in rows if r["tool"] == t)
-           for t in tools for c in data["meta"]["cores"] for k in ("flash", "ram")}
-    lo = {k: min(v for (_, _, kk), v in med.items() if kk == k) / 2 for k in ("flash", "ram")}
-    hi = {k: max(v for (_, _, kk), v in med.items() if kk == k) for k in ("flash", "ram")}
+    rf = verdict["rf_medians"]
+    lo = {k: min(m[k] for tools in rf["cores"].values() for m in tools.values()) / 2 for k in ("flash", "ram")}
+    hi = {k: max(m[k] for tools in rf["cores"].values() for m in tools.values()) for k in ("flash", "ram")}
     slow = sys.stdout.isatty()
     BLOCK = "\u2588" if (sys.stdout.encoding or "").lower().startswith("utf") else "#"
-    print(f"{model}, median over datasets and seeds, bytes (bars on a log scale)")
-    for core, info in data["meta"]["cores"].items():
+    print(f"{rf['model']}, median over datasets and seeds, bytes (bars on a log scale)")
+    for core, info in verdict["meta"]["cores"].items():
         head = f"{info['name']:12s} {'flash':<{width + 9}s} RAM (static + peak stack)"
         print(f"\033[1m{head}\033[0m" if slow else head)
-        for t in tools:
+        for t, m in rf["cores"][core].items():
             cells = []
             for k in ("flash", "ram"):
-                v = med[(t, core, k)]
+                v = m[k]
                 n = max(1, round(width * math.log(v / lo[k]) / math.log(hi[k] / lo[k])))
                 cells.append((n, f"{v:,.0f}"))
             for step in range(1, max(n for n, _ in cells) + 1) if slow else [width]:
@@ -341,7 +355,7 @@ def main():
     args = ap.parse_args()
     stem = "compare_quick" if args.quick else "compare"
     if args.bars:
-        print_bars(json.loads((OUT / f"{stem}.json").read_text()))
+        print_bars(json.loads((OUT / f"{stem}_summary.json").read_text()))
         return
     text, verdict = render(json.loads((OUT / f"{stem}.json").read_text()))
     (OUT / f"{stem}.md").write_text(text)

@@ -4,13 +4,13 @@
 Motion design drawn frame by frame with Pillow and encoded with ffmpeg (H.264, 1920x1080).
 Nothing is typed by hand: the tree, its split values and bit patterns, the C lines and the
 votes come from a model trained here (wine, seed 0) and from sklearn2c.transpile; the bars
-and the parity counts are read from benchmarks/results/compare.json and compare_summary.json."""
+and the parity counts are read from benchmarks/results/compare_summary.json, the same medians
+that `python benchmarks/report.py --bars` prints in demo.mp4."""
 import json
 import math
 import re
 import subprocess
 import sys
-from statistics import median
 
 import numpy as np
 from PIL import Image, ImageDraw, features
@@ -48,21 +48,12 @@ TREE_VOTES = [int(e.predict(X[SAMPLE:SAMPLE + 1])[0]) for e in forest.estimators
 FOREST_LABEL = int(forest.predict(X[SAMPLE:SAMPLE + 1])[0])
 assert FOREST_LABEL == int(np.argmax(np.bincount(TREE_VOTES, minlength=3)))
 
-cmp_ = json.loads((RES / "compare.json").read_text())
 summ = json.loads((RES / "compare_summary.json").read_text())
-BAR_MODEL = "RandomForestClassifier"
+RF = summ["rf_medians"]
 TOOLS = ["sklearn2c", "emlearn", "micromlgen", "m2cgen", "tl2cgen"]
-CORES = [(c, cmp_["meta"]["cores"][c]["name"]) for c in cmp_["meta"]["cores"]]
-
-
-def med(tool, key, core):
-    v = [r["cores"][core]["ram_static"] + r["cores"][core]["stack"] if key == "ram" else r["cores"][core][key]
-         for r in cmp_["rows"] if r.get("supported") and r["model"] == BAR_MODEL and r["tool"] == tool]
-    return median(v), len(v)
-
-
-BARS = {(k, c): [(t, med(t, k, c)[0]) for t in TOOLS] for k in ("flash", "ram") for c, _ in CORES}
-N_RUNS = med("sklearn2c", "flash", CORES[0][0])[1]
+CORES = [(c, info["name"]) for c, info in summ["meta"]["cores"].items()]
+BARS = {(k, c): [(t, RF["cores"][c][t][k]) for t in TOOLS] for k in ("flash", "ram") for c, _ in CORES}
+RUNS = f"median of {RF['runs']} runs ({len(RF['datasets'])} datasets x {len(summ['meta']['seeds'])} seeds)"
 # one log scale per metric, shared by the three cores, so 32 and 1,224 bytes are both readable
 SCALE = {k: (min(v for (kk, _), b in BARS.items() if kk == k for _, v in b) / 2.0,
              max(v for (kk, _), b in BARS.items() if kk == k for _, v in b)) for k in ("flash", "ram")}
@@ -228,7 +219,7 @@ def scene_bars(d, t, dur):
     idx = min(len(CORES) - 1, int(max(0.0, t - 0.5) / per))
     local = t - 0.5 - idx * per                    # time since this core came up
     heading(d, "3  measured on three Cortex-M cores", ease(t / 0.5) * out)
-    text(d, (110, 176), f"RandomForestClassifier, 10 trees, same fitted model for every tool; median of {N_RUNS} runs", 30, DIM,
+    text(d, (110, 176), f"random forest of 10 trees, same model for every tool; {RUNS}", 30, DIM,
          ease((t - 0.3) / 0.5) * out)
     for i, (_, name) in enumerate(CORES):          # core tabs
         x0 = 1150 + i * 230
@@ -254,10 +245,13 @@ def scene_bars(d, t, dur):
             if a > 0.01:
                 d.rounded_rectangle((x0 + 250, yy, x0 + 250 + length, yy + 44), radius=8,
                                     fill=mix(ACCENT if mine else DIM, PANEL, a))
-            text(d, (x0 + 250 + length + 18, yy + 4), f"{shown:,.0f}", 30, OK if mine else FG, a, PANEL)
+            # the value is printed only once its bar has arrived, so no frame shows an in-between number
+            settled = clamp((g - 0.8) / 0.2) * (1.0 if idx == len(CORES) - 1 else ease((per - local) / 0.3))
+            text(d, (x0 + 250 + max(8.0, bar_len(key, v)) + 18, yy + 4), f"{v:,.0f}", 30, OK if mine else FG,
+                 a * settled, PANEL)
     text(d, (110, 902), "arm-none-eabi-gcc -Os, linked firmware minus an empty firmware; stack painted and read back in QEMU",
          26, DIM, ease((t - 1.0) / 0.6) * out)
-    caption(d, "numbers read from benchmarks/results/compare.json", t, 1.0, dur - 0.3)
+    caption(d, "numbers read from benchmarks/results/compare_summary.json", t, 1.0, dur - 0.3)
 
 
 def scene_end(d, t, dur):

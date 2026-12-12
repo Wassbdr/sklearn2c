@@ -1,10 +1,12 @@
 # sklearn2c
 
-**Transpile a fitted scikit-learn estimator or Pipeline into a single dependency-free C99 file for microcontrollers, with bit-verified parity against `model.predict()`.** Supports trees, forests, gradient boosting, linear models, MLPs and scaler pipelines in `float` (default) or `int16`/`int8` fixed point.
+**Transpile a fitted scikit-learn estimator or Pipeline into a single dependency-free C99 file for microcontrollers, with the same output as `model.predict()`, checked by compiling and running the C.** Supports trees, forests, gradient boosting, linear models, MLPs and scaler pipelines in `float` (default) or `int16`/`int8` fixed point.
 
 ![sklearn2c exports a tree to C, checks it against predict() and runs a forest as Cortex-M0+ firmware in QEMU (real run)](showcase/demo.gif)
 
-[![Demo video: train, export, verify, firmware in QEMU, comparison](showcase/videos/demo_still.png)](showcase/videos/demo.mp4)
+| [![demo video: train, export, verify, firmware in QEMU, comparison](showcase/videos/demo_still.png)](showcase/videos/demo.mp4) | [![explainer video: a decision tree becomes integer compares in C](showcase/videos/explainer_still.png)](showcase/videos/explainer.mp4) |
+|---|---|
+| [Demo](showcase/videos/demo.mp4): the full run in a terminal, with captions | [Explainer](showcase/videos/explainer.mp4): how a tree becomes integer compares, the packed vote, flash and RAM |
 
 ## Quickstart
 
@@ -17,7 +19,7 @@ gcc -std=c99 -Wall -Wextra -Werror fault_tree.c fault_selftest.c -o fault_selfte
 
 ## Measured parity and Cortex-M0+ footprint
 
-Evaluated on 153 fitted models across five scikit-learn datasets (`iris`, `wine`, `breast_cancer`, `digits`, `diabetes`; seeds `0, 1, 2`), passing the exact same fitted estimator to every transpiler ([full report, `--vote majority` comparison and int16/int8 accuracy tables](benchmarks/results/compare.md)):
+Evaluated on 153 fitted models across five scikit-learn datasets (`iris`, `wine`, `breast_cancer`, `digits`, `diabetes`; seeds `0, 1, 2`), passing the exact same fitted estimator to every transpiler ([full report, `--vote majority` comparison and int16/int8 accuracy tables](benchmarks/results/compare.md)). Regenerate with `pip install '.[bench]' && python benchmarks/compare.py && python benchmarks/report.py --summary` (about 16 min; needs `arm-none-eabi-gcc` and `qemu-system-arm`).
 
 ### 1. Parity with `scikit-learn` (`predict()`)
 
@@ -46,7 +48,7 @@ Medians across datasets and seeds on ARMv6-M (`-Os`, no FPU):
 | `MLPClassifier` | **3,790 / 208 / 76,536** | n/a | 9,004 / 560 / 86,191 | n/a | n/a |
 | `Ridge` | **1,788 / 72 / 1,997** | 3,816 / 184 / 4,317 | n/a | n/a | n/a |
 
-Where `sklearn2c` is larger: on mixed-leaf forests in default `exact` mode, preserving `predict()` class-probability sums takes more flash than one-vote-per-tree (`emlearn`/`micromlgen`). Passing `--vote majority` switches to one-vote-per-tree and wins **108 / 108** flash comparisons against `emlearn` (**72 / 72** vs `micromlgen`), while losing 4 bytes of stack on some M4F/M7 runs where `emlearn` uses hardware FPU compares.
+Where `sklearn2c` is larger: on mixed-leaf forests in default `exact` mode, preserving `predict()` class-probability sums takes more flash than one-vote-per-tree (`emlearn`/`micromlgen`). Passing `--vote majority` switches to one-vote-per-tree and wins **108 / 108** flash comparisons against `emlearn` (**72 / 72** vs `micromlgen`). It does not win RAM on 40 / 108 runs against `emlearn`, all on Cortex-M4F and M7 (18 ties, 22 runs with 4 to 16 bytes more), nor instructions on 29 / 72 runs against `micromlgen` on the same cores (8 to 70 instructions more per prediction).
 
 ## C ABI, `--selftest` and Python API
 

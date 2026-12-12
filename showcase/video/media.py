@@ -23,7 +23,7 @@ ASSETS = [
      {"max_bytes": 10 * MB, "seconds": (45, 90), "size": (1920, 1080), "codec": "h264"}),
     ("showcase/videos/explainer.mp4", "explainer_video", ["showcase/video/explainer.py"],
      "Motion design: a decision tree becomes integer compares in C, the packed forest vote, flash and RAM "
-     "against the references from benchmarks/results/compare.json.",
+     "against the references from benchmarks/results/compare_summary.json.",
      {"max_bytes": 10 * MB, "seconds": (45, 90), "size": (1920, 1080), "codec": "h264"}),
     ("showcase/videos/demo_still.png", "still", ["showcase/video/stills.py"],
      "Frame of demo.mp4, links to it from the README.", {"size": (1280, 720)}),
