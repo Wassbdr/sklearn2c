@@ -94,7 +94,8 @@ selftest_c = emit_selftest(model, X_test, prefix="motor")
 ## Limits
 
 - Classifiers require integer-valued `classes_` in the `int32_t` range (encode string labels with `LabelEncoder` on the host).
-- `NaN` routing is supported on `HistGradientBoosting` only; categorical splits, multi-output models, kernel SVMs, KNN and `predict_proba` are rejected explicitly.
+- `NaN` routing is supported on `HistGradientBoosting` only. Other models, including a forest fitted on data with missing values, are transpiled without an error, and their answer on a `NaN` input is not guaranteed.
+- Categorical splits, multi-output models, kernel SVMs, KNN and `predict_proba` are rejected explicitly.
 - Linear classifiers and MLP classifiers compute in `float`. An input within rounding distance of a decision boundary can get another label than scikit-learn. For linear models, compiling with `-DSKLEARN2C_REAL=double` narrows that band ([measured](benchmarks/results/parity.md)).
 - Fixed point (`int16`, `int8`) is not label-exact. `--verify` reports the rows that differ.
 - Instruction counts come from QEMU `-icount` (executed instructions, not cycle-accurate hardware counters). `.joblib` files use pickle: load trusted artifacts only.
