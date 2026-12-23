@@ -31,6 +31,8 @@ Reference mismatches by model (share of inputs, worst run): emlearn DecisionTree
 
 Not converted: tl2cgen: DecisionTreeClassifier, DecisionTreeRegressor, LinearSVC, LogisticRegression, MLPClassifier, MLPRegressor, MinMaxScaler+MLPClassifier, Ridge, StandardScaler+LogisticRegression; micromlgen: ExtraTreesClassifier, ExtraTreesRegressor, GradientBoostingClassifier, GradientBoostingRegressor, HistGradientBoostingClassifier, HistGradientBoostingRegressor, LinearSVC, MLPClassifier, MLPRegressor, MinMaxScaler+MLPClassifier, Ridge, StandardScaler+LogisticRegression; emlearn: GradientBoostingClassifier, GradientBoostingRegressor, HistGradientBoostingClassifier, HistGradientBoostingRegressor, LinearSVC, LogisticRegression, MLPRegressor, MinMaxScaler+MLPClassifier, Ridge, StandardScaler+LogisticRegression; m2cgen: GradientBoostingClassifier, GradientBoostingRegressor, HistGradientBoostingClassifier, HistGradientBoostingRegressor, MLPClassifier, MLPRegressor, MinMaxScaler+MLPClassifier, StandardScaler+LogisticRegression.
 
+The `MLPRegressor` tested here is a `StandardScaler` + `MLPRegressor` Pipeline. emlearn 0.23.2 converts a bare `MLPRegressor`, not this Pipeline.
+
 ## Flash, RAM and instructions per prediction
 
 Median over datasets and seeds. Each cell is flash bytes / RAM bytes / instructions.

@@ -107,6 +107,8 @@ def render(data) -> tuple[str, dict]:
         if not r.get("supported") and r["tool"] in REFS:
             unsupported[r["tool"]].add(r["model"])
     w("Not converted: " + "; ".join(f"{t}: {', '.join(sorted(m))}" for t, m in unsupported.items()) + ".\n")
+    w("The `MLPRegressor` tested here is a `StandardScaler` + `MLPRegressor` Pipeline. emlearn 0.23.2 converts a "
+      "bare `MLPRegressor`, not this Pipeline.\n")
 
     # ---- resources ---------------------------------------------------------
     w("## Flash, RAM and instructions per prediction\n")
