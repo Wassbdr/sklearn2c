@@ -86,7 +86,7 @@ firmware == scikit-learn on 20 rows
 output against `expected.txt`. `make show` prints each firmware label next to the
 scikit-learn label.
 
-The 4472 bytes are the whole firmware: vector table, startup, the 20 test rows
+The size depends on the compiler: CI, with GCC 14.2, gets 3980 bytes for this build. The 4472 bytes are the whole firmware: vector table, startup, the 20 test rows
 (1040 bytes), the print routine and the 20-tree forest. `.data` and `.bss` are zero:
 the model keeps nothing in RAM besides its stack frame.
 

@@ -27,7 +27,7 @@ gcc -std=c99 -Wall -Wextra -Werror fault_tree.c fault_selftest.c -o fault_selfte
 
 ## Measured parity and Cortex-M0+ footprint
 
-Evaluated on 153 fitted models across five scikit-learn datasets (`iris`, `wine`, `breast_cancer`, `digits`, `diabetes`; seeds `0, 1, 2`), passing the exact same fitted estimator to every transpiler ([full report, `--vote majority` comparison and int16/int8 accuracy tables](benchmarks/results/compare.md)). Regenerate with `pip install '.[bench]' && python benchmarks/compare.py && python benchmarks/report.py --summary` (about 16 min; needs `arm-none-eabi-gcc` and `qemu-system-arm`).
+Evaluated on 153 fitted models across five scikit-learn datasets (`iris`, `wine`, `breast_cancer`, `digits`, `diabetes`; seeds `0, 1, 2`), passing the exact same fitted estimator to every transpiler ([full report, `--vote majority` comparison and int16/int8 accuracy tables](benchmarks/results/compare.md)). Regenerate with `pip install '.[bench]' && python benchmarks/compare.py && python benchmarks/report.py --summary` (about 16 min; needs gcc, `arm-none-eabi-gcc` with newlib and `qemu-system-arm`). Without the ARM tools, `python benchmarks/report.py --bars` prints the random forest flash and RAM from the committed summary.
 
 ### 1. Parity with `scikit-learn` (`predict()`)
 
@@ -72,7 +72,7 @@ int32_t fault = model_predict(x);               /* 10, 20 or 30 */
 
 - **Zero runtime dependencies:** one C99 translation unit, `const` tables in flash, no `malloc`, no recursion, no mutable globals (`<stdint.h>` only; `<math.h>` only for `tanh`/`logistic` MLPs).
 - **Target self-test (`--selftest FILE.c`):** emits a standalone 5-vector C99 harness with reference `scikit-learn` outputs (exact `int32_t` labels for classifiers, `REG_RTOL` / `MLP_RTOL` bounds for regressors) so you can compile and verify parity directly on your cross-compiler, simulator or target MCU (`PASS 5/5`).
-- **Fixed-point quantization (`--quantize int8|int16 --calibration X.npy`):** exports integer `model_quantize` (pure integer bit-unpacking, zero soft-float calls) and `model_predict_q` (cuts `digits` `MLPClassifier` from 197,460 to 19,004 instructions on Cortex-M0+).
+- **Fixed-point quantization (`--quantize int8|int16 --calibration X.npy`):** exports integer `model_quantize` (pure integer bit-unpacking, zero soft-float calls) and `model_predict_q` (with `int8`, the `digits` `MLPClassifier` goes from 197,460 to 19,004 instructions on Cortex-M0+, and test accuracy from 0.9548 to 0.9533; [table](benchmarks/results/compare.md#fixed-point)).
 - **Scaler folding:** `Pipeline` steps (`StandardScaler`, `MinMaxScaler`) are folded into split thresholds or first-layer weights at transpile time with zero runtime overhead.
 
 ```python
