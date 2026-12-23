@@ -77,7 +77,7 @@ selftest_c = emit_selftest(model, X_test, prefix="motor")
 ## Numeric contract & bare-metal tutorial
 
 - **Tree splits without FPU:** thresholds are lowered to the largest `float32 <= threshold` and compared on IEEE-754 integer bit patterns, matching `scikit-learn`'s `(double)x <= threshold` on every finite `float32` input without soft-float calls.
-- **Tolerances:** classification is exact (`0` mismatches); float regression matches within `1e-5 * max(1, |y|, sum|w_i x_i|)` (`1e-4` for multi-layer float32 MLPs).
+- **Tolerances:** labels must be identical on every checked input (linear models and MLPs have a rounding exception, see [Limits](#limits)); float regression matches within `1e-5 * max(1, |y|, sum|w_i x_i|)` (`1e-4` for multi-layer float32 MLPs).
 - **Supported estimators:** `DecisionTree*`, `ExtraTree*`, `RandomForest*`, `ExtraTrees*`, `GradientBoosting*`, `HistGradientBoosting*` (numerical features, `NaN` routed), `LinearRegression`, `Ridge`, `Lasso`, `ElasticNet`, `LogisticRegression`, `RidgeClassifier`, `LinearSVC`, `MLPClassifier`, `MLPRegressor`, optionally behind `StandardScaler` / `MinMaxScaler`.
 - **Firmware walkthrough ([`docs/tutorial.md`](docs/tutorial.md)):** [`examples/firmware/`](examples/firmware) links a 20-tree forest with bare-metal startup code and runs it on Cortex-M0+, M4F and M7 in QEMU (`cd examples/firmware && make check`).
 
@@ -85,6 +85,8 @@ selftest_c = emit_selftest(model, X_test, prefix="motor")
 
 - Classifiers require integer-valued `classes_` in the `int32_t` range (encode string labels with `LabelEncoder` on the host).
 - `NaN` routing is supported on `HistGradientBoosting` only; categorical splits, multi-output models, kernel SVMs, KNN and `predict_proba` are rejected explicitly.
+- Linear classifiers and MLP classifiers compute in `float`. An input within rounding distance of a decision boundary can get another label than scikit-learn. For linear models, compiling with `-DSKLEARN2C_REAL=double` narrows that band ([measured](benchmarks/results/parity.md)).
+- Fixed point (`int16`, `int8`) is not label-exact. `--verify` reports the rows that differ.
 - Instruction counts come from QEMU `-icount` (executed instructions, not cycle-accurate hardware counters). `.joblib` files use pickle: load trusted artifacts only.
 
 ## License
