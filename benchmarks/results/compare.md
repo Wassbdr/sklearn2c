@@ -219,7 +219,7 @@ Runs that sklearn2c does not win (median sklearn2c vs reference over those runs)
 
 ## Same semantics: one vote per tree
 
-emlearn and micromlgen let every tree of a forest classifier vote for one class. That is not `predict()` when leaves hold several classes, which is where their mismatches above come from. `sklearn2c --vote majority` (`transpile(model, vote="majority")`) emits the same rule, so the sizes below compare like with like. The reference for this mode is `sklearn2c.majority_vote_predict`: each tree votes for the first largest class of its leaf, ties go to the lowest class index.
+With the options used here, emlearn and micromlgen let every tree of a forest classifier vote for one class. That is not `predict()` when leaves hold several classes, which is where their mismatches above come from. emlearn 0.23.2 can also weight the votes (`leaf_bits` 3 to 8); that was not measured. `sklearn2c --vote majority` (`transpile(model, vote="majority")`) emits the same rule, so the sizes below compare like with like. The reference for this mode is `sklearn2c.majority_vote_predict`: each tree votes for the first largest class of its leaf, ties go to the lowest class index.
 
 | tool | forest classifiers | inputs that differ from the majority-vote reference | inputs that differ from predict() |
 |---|---:|---:|---:|

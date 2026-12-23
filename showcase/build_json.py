@@ -96,7 +96,7 @@ doc = {
     "results": results,
     "limits": [
         "Not smaller than every reference in every run: in the default exact mode, forests with mixed leaves "
-        "take more flash than emlearn and micromlgen, which take a majority vote that does not reproduce "
+        "take more flash than emlearn and micromlgen, which by default take a majority vote that does not reproduce "
         "predict(); with --vote majority sklearn2c is smaller in flash in every run but still loses RAM on "
         "Cortex-M4F and M7 in some runs and instructions to micromlgen on Cortex-M7.",
         "Instruction counts come from QEMU and are not cycle counts; no measurement on hardware. The Cortex-M0+ "

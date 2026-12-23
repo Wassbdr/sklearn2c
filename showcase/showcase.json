@@ -89,7 +89,7 @@
     }
   ],
   "limits": [
-    "Not smaller than every reference in every run: in the default exact mode, forests with mixed leaves take more flash than emlearn and micromlgen, which take a majority vote that does not reproduce predict(); with --vote majority sklearn2c is smaller in flash in every run but still loses RAM on Cortex-M4F and M7 in some runs and instructions to micromlgen on Cortex-M7.",
+    "Not smaller than every reference in every run: in the default exact mode, forests with mixed leaves take more flash than emlearn and micromlgen, which by default take a majority vote that does not reproduce predict(); with --vote majority sklearn2c is smaller in flash in every run but still loses RAM on Cortex-M4F and M7 in some runs and instructions to micromlgen on Cortex-M7.",
     "Instruction counts come from QEMU and are not cycle counts; no measurement on hardware. The Cortex-M0+ binary runs on a Cortex-M3 board model because QEMU has no Cortex-M0+ board.",
     "Fixed-point output is not label-exact, and on Cortex-M0+ its integer front end still makes it slower than float for tree models.",
     "Integer class labels only (int32); string labels must be encoded with LabelEncoder first.",
