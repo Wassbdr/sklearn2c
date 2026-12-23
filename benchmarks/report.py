@@ -44,7 +44,7 @@ def render(data) -> tuple[str, dict]:
     v = meta["versions"]
     w(f"- Data: scikit-learn bundled datasets {', '.join(meta['datasets'])}; 75/25 split. "
       f"Seeds {', '.join(map(str, meta['seeds']))} for the split and the estimator. "
-      "Every tool converts the same fitted estimator with its default options.")
+      "Every tool converts the same fitted estimator with its default options, except emlearn on trees and forests (`method=\"inline\", dtype=\"float\"`, see `benchmarks/refs.py`).")
     w(f"- Build: `{v['arm-none-eabi-gcc']}`, `{meta['opt']}`, `-ffunction-sections -fdata-sections`, "
       "`--gc-sections`, newlib-nano. " + " ".join(
           f"{c['name']}: `{' '.join(c['flags'])}`." for c in meta["cores"].values()))

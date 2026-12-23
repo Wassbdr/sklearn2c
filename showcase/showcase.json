@@ -43,7 +43,7 @@
       "label": "Same check for the reference tools (inputs that differ / checked)",
       "value": "m2cgen 2 / 158,826, emlearn 9,175 / 141,465, micromlgen 7,347 / 97,440, tl2cgen 1,433 / 188,092",
       "command": "python benchmarks/compare.py && python benchmarks/report.py --summary",
-      "setup": "scikit-learn datasets iris, wine, breast_cancer, digits, diabetes; seeds 0, 1, 2; same fitted estimator for every tool; m2cgen 0.10.0, emlearn 0.23.2, micromlgen 1.1.28, tl2cgen 1.0.0, default options"
+      "setup": "scikit-learn datasets iris, wine, breast_cancer, digits, diabetes; seeds 0, 1, 2; same fitted estimator for every tool; m2cgen 0.10.0, emlearn 0.23.2, micromlgen 1.1.28, tl2cgen 1.0.0, default options except emlearn trees (method=inline, dtype=float)"
     },
     {
       "label": "Runs with less flash than the reference",
