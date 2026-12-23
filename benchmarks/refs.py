@@ -16,6 +16,8 @@ from pathlib import Path
 import numpy as np
 
 TOOLS = ["sklearn2c", "m2cgen", "emlearn", "micromlgen", "tl2cgen"]
+# gen_tl2cgen sets data[i].missing = -1 on NaN. report.py withholds TL2cgen parity from results without this flag.
+TL2CGEN_MARKS_MISSING = True
 
 _FLOAT_BITS = """#include <stdint.h>
 #include <string.h>

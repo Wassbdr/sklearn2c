@@ -95,7 +95,8 @@ for i, t in enumerate(["sklearn2c", "m2cgen", "emlearn", "micromlgen", "tl2cgen"
     y = 0.895 - i * 0.052
     bad = par[t]["mismatches"]
     text(0.03, y, t, ACC if t == "sklearn2c" else FG)
-    text(0.97, y, f"{bad:,} / {par[t]['inputs']:,}", OK if bad == 0 else BAD, "right")
+    shown = "remeasuring" if bad is None else f"{bad:,}"
+    text(0.97, y, f"{shown} / {par[t]['inputs']:,}", OK if bad == 0 else BAD, "right")
 
 text(0.03, 0.60, "runs where sklearn2c is smaller", DIM)
 xs = [0.03, 0.55, 0.76, 0.97]
@@ -119,8 +120,8 @@ for tools in jobs.values():
                 wins[ref][k][1] += 1
 table = [(ref, [f"{w[k][0]}/{w[k][1]}" for k in ("flash", "ram", "insn")]) for ref, w in wins.items()]
 table.append(("all", [f"{summ['sklearn2c'][k][0]}/{summ['sklearn2c'][k][1]}" for k in ("flash", "ram", "insn")]))
-table.append(("exact refs", [f"{summ['sklearn2c, exact references'][k][0]}/{summ['sklearn2c, exact references'][k][1]}"
-                             for k in ("flash", "ram", "insn")]))
+exact = summ["sklearn2c, exact references"]
+table.append(("exact refs", ["n/a" if exact[k] is None else f"{exact[k][0]}/{exact[k][1]}" for k in ("flash", "ram", "insn")]))
 for i, (name, vals) in enumerate(table):
     y = 0.496 - i * 0.052
     for x, v in zip(xs, [name, *vals]):

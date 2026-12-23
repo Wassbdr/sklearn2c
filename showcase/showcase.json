@@ -41,9 +41,9 @@
     },
     {
       "label": "Same check for the reference tools (inputs that differ / checked)",
-      "value": "m2cgen 2 / 158,826, emlearn 9,175 / 141,465, micromlgen 7,347 / 97,440, tl2cgen 1,433 / 188,092",
+      "value": "m2cgen 2 / 158,826, emlearn 9,175 / 141,465, micromlgen 7,347 / 97,440, tl2cgen being remeasured / 188,092",
       "command": "python benchmarks/compare.py && python benchmarks/report.py --summary",
-      "setup": "scikit-learn datasets iris, wine, breast_cancer, digits, diabetes; seeds 0, 1, 2; same fitted estimator for every tool; m2cgen 0.10.0, emlearn 0.23.2, micromlgen 1.1.28, tl2cgen 1.0.0, default options except emlearn trees (method=inline, dtype=float)"
+      "setup": "scikit-learn datasets iris, wine, breast_cancer, digits, diabetes; seeds 0, 1, 2; same fitted estimator for every tool; m2cgen 0.10.0, emlearn 0.23.2, micromlgen 1.1.28, tl2cgen 1.0.0, default options except emlearn trees (method=inline, dtype=float); TL2cgen count being remeasured: the adapter passed NaN without its missing = -1 marker, fixed in benchmarks/refs.py, so the old count is not valid"
     },
     {
       "label": "Runs with less flash than the reference",
@@ -65,7 +65,7 @@
     },
     {
       "label": "Same three counts against references that return the scikit-learn output on every input",
-      "value": "flash 577 / 579 ; RAM 552 / 579 ; instructions 561 / 579",
+      "value": "being remeasured",
       "command": "python benchmarks/compare.py && python benchmarks/report.py --summary",
       "setup": "scikit-learn datasets iris, wine, breast_cancer, digits, diabetes; seeds 0, 1, 2; same fitted estimator for every tool; arm-none-eabi-gcc 10.3.1 -Os, linked firmware minus an empty firmware; Cortex-M0+, M4F, M7; QEMU 6.2.0 mps2 boards, -icount shift=0: executed instructions, not cycle-accurate"
     },
@@ -90,6 +90,7 @@
   ],
   "limits": [
     "Not smaller than every reference in every run: in the default exact mode, forests with mixed leaves take more flash than emlearn and micromlgen, which by default take a majority vote that does not reproduce predict(); with --vote majority sklearn2c is smaller in flash in every run but does not win RAM in some runs on Cortex-M4F and M7, nor instructions against micromlgen on Cortex-M4F (6 runs) and M7.",
+    "The TL2cgen programs measured for flash, RAM and instructions did not test for missing values, so they were slightly shorter than with the fixed adapter; not remeasured.",
     "Instruction counts come from QEMU and are not cycle counts; no measurement on hardware. The Cortex-M0+ binary runs on a Cortex-M3 board model because QEMU has no Cortex-M0+ board.",
     "Fixed-point output is not label-exact. On Cortex-M0+, both int16 and int8 run more instructions than float in 27 of the 29 tree rows of the fixed point table (the exceptions are on iris).",
     "Integer class labels only (int32); string labels must be encoded with LabelEncoder first.",

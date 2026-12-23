@@ -10,7 +10,7 @@ The C99 file has no dependencies. Trees, forests, gradient boosting, linear mode
 
 | [![demo video: train, export, verify, firmware in QEMU, comparison](showcase/videos/demo_still.png)](showcase/videos/demo.mp4) | [![explainer video: a decision tree becomes integer compares in C](showcase/videos/explainer_still.png)](showcase/videos/explainer.mp4) |
 |---|---|
-| [Demo](showcase/videos/demo.mp4): the full run in a terminal, with captions | [Explainer](showcase/videos/explainer.mp4): how a tree becomes integer compares, the packed vote, flash and RAM (its chart says 10 trees; the measured forests have 20) |
+| [Demo](showcase/videos/demo.mp4): the full run in a terminal, with captions (its comparison still shows the old TL2cgen count and the old counts against exact references) | [Explainer](showcase/videos/explainer.mp4): how a tree becomes integer compares, the packed vote, flash and RAM (its chart says 10 trees, the measured forests have 20; its last screen shows the old TL2cgen count) |
 
 ## Quickstart
 
@@ -39,11 +39,15 @@ Checked on compiled C binaries across test rows, random probes, exact float32 sp
 | m2cgen `0.10.0` | 84 | 1 | 2 / 158,826 |
 | emlearn `0.23.2` | 69 | 55 | 9,175 / 141,465 |
 | micromlgen `1.1.28` | 54 | 14 | 7,347 / 97,440 |
-| tl2cgen `1.0.0` | 72 | 16 | 1,433 / 188,092 |
+| tl2cgen `1.0.0` | 72 | being remeasured | being remeasured / 188,092 |
+
+TL2cgen is being remeasured. The benchmark adapter passed NaN to TL2cgen without its `missing = -1` marker. This is fixed in `benchmarks/refs.py`, so the old TL2cgen count is not valid.
 
 Each reference runs with its default options, except emlearn on trees and forests (`method="inline"`, `dtype="float"`), through the adapters in [`benchmarks/refs.py`](benchmarks/refs.py). These tools do not all aim at what is measured here. By default emlearn and micromlgen give one vote per tree (compared like for like with `--vote majority` below). emlearn also has a weighted vote (`leaf_bits` 3 to 8), which was not measured. m2cgen targets many languages, and TL2cgen is a general tree compiler rather than a microcontroller tool. Part of the micromlgen count comes from binary `LogisticRegression`, where version 1.1.28 returns the other class.
 
-Across all 837 `(dataset, model, seed, core, reference)` pairs on Cortex-M0+, M4F and M7 (`arm-none-eabi-gcc -Os`, QEMU `mps2`), `sklearn2c` uses strictly less flash on **758 / 837** runs, less RAM (static + painted peak stack) on **725 / 837**, and fewer instructions on **767 / 837** (**577 / 579** flash, **552 / 579** RAM, **561 / 579** instructions against references that agree with `predict()`).
+Across all 837 `(dataset, model, seed, core, reference)` pairs on Cortex-M0+, M4F and M7 (`arm-none-eabi-gcc -Os`, QEMU `mps2`), `sklearn2c` uses strictly less flash on **758 / 837** runs, less RAM (static + painted peak stack) on **725 / 837**, and fewer instructions on **767 / 837**. The same count restricted to references that agree with `predict()` is being remeasured, because it depends on which TL2cgen models agree.
+
+The TL2cgen programs that were measured did not test for that marker, so they were slightly shorter than with the fixed adapter. Its flash, RAM and instruction figures, and the wins against it, come from those programs and have not been remeasured. The missing test does not count in sklearn2c's favour.
 
 ### 2. Representative Cortex-M0+ footprint (flash B / RAM B / QEMU instructions)
 

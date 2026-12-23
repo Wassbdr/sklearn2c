@@ -25,9 +25,11 @@ Models with at least one disagreeing input, out of the models the tool converted
 | m2cgen | 84 | 1 | 2 / 158,826 | 84 / 84 |
 | emlearn | 69 | 55 | 9,175 / 141,465 | 69 / 69 |
 | micromlgen | 54 | 14 | 7,347 / 97,440 | 54 / 54 |
-| tl2cgen | 72 | 16 | 1,433 / 188,092 | 72 / 72 |
+| tl2cgen | 72 | being remeasured | being remeasured / 188,092 | 72 / 72 |
 
-Reference mismatches by model (share of inputs, worst run): emlearn DecisionTreeClassifier 1.3%; emlearn DecisionTreeRegressor 0.7%; emlearn ExtraTreesClassifier 22.6%; emlearn ExtraTreesRegressor 4.4%; emlearn RandomForestClassifier 1.4%; emlearn RandomForestClassifier(min_samples_leaf=5) 25.4%; emlearn RandomForestRegressor 8.4%; m2cgen ExtraTreesClassifier 0.0%; micromlgen LogisticRegression 100.0%; micromlgen RandomForestClassifier(min_samples_leaf=5) 24.6%; tl2cgen ExtraTreesClassifier 0.0%; tl2cgen HistGradientBoostingClassifier 3.5%; tl2cgen HistGradientBoostingRegressor 10.8%.
+TL2cgen parity is being remeasured. The benchmark adapter passed NaN to TL2cgen without its `missing = -1` marker. This is fixed in `benchmarks/refs.py`, so the old TL2cgen count is not valid. The TL2cgen programs that were measured did not test for that marker, so they were slightly shorter than with the fixed adapter. Its flash, RAM and instruction figures, and the wins against it, come from those programs and have not been remeasured. The missing test does not count in sklearn2c's favour. The counts restricted to references that agree with `predict()` depend on it and are withheld too.
+
+Reference mismatches by model (share of inputs, worst run): emlearn DecisionTreeClassifier 1.3%; emlearn DecisionTreeRegressor 0.7%; emlearn ExtraTreesClassifier 22.6%; emlearn ExtraTreesRegressor 4.4%; emlearn RandomForestClassifier 1.4%; emlearn RandomForestClassifier(min_samples_leaf=5) 25.4%; emlearn RandomForestRegressor 8.4%; m2cgen ExtraTreesClassifier 0.0%; micromlgen LogisticRegression 100.0%; micromlgen RandomForestClassifier(min_samples_leaf=5) 24.6%; tl2cgen ExtraTreesClassifier 0.0%.
 
 Not converted: tl2cgen: DecisionTreeClassifier, DecisionTreeRegressor, LinearSVC, LogisticRegression, MLPClassifier, MLPRegressor, MinMaxScaler+MLPClassifier, Ridge, StandardScaler+LogisticRegression; micromlgen: ExtraTreesClassifier, ExtraTreesRegressor, GradientBoostingClassifier, GradientBoostingRegressor, HistGradientBoostingClassifier, HistGradientBoostingRegressor, LinearSVC, MLPClassifier, MLPRegressor, MinMaxScaler+MLPClassifier, Ridge, StandardScaler+LogisticRegression; emlearn: GradientBoostingClassifier, GradientBoostingRegressor, HistGradientBoostingClassifier, HistGradientBoostingRegressor, LinearSVC, LogisticRegression, MLPRegressor, MinMaxScaler+MLPClassifier, Ridge, StandardScaler+LogisticRegression; m2cgen: GradientBoostingClassifier, GradientBoostingRegressor, HistGradientBoostingClassifier, HistGradientBoostingRegressor, MLPClassifier, MLPRegressor, MinMaxScaler+MLPClassifier, StandardScaler+LogisticRegression.
 
@@ -119,7 +121,7 @@ Per (dataset, model, seed, core) where the reference converted the model: runs i
 | micromlgen | 128 / 162 | 128 / 162 | 130 / 162 |
 | tl2cgen | 216 / 216 | 216 / 216 | 216 / 216 |
 | all | 758 / 837 | 725 / 837 | 767 / 837 |
-| all, reference agrees with scikit-learn | 577 / 579 | 552 / 579 | 561 / 579 |
+| all, reference agrees with scikit-learn | being remeasured | being remeasured | being remeasured |
 
 **sklearn2c inline**
 
@@ -130,7 +132,7 @@ Per (dataset, model, seed, core) where the reference converted the model: runs i
 | micromlgen | 128 / 162 | 113 / 162 | 147 / 162 |
 | tl2cgen | 216 / 216 | 213 / 216 | 216 / 216 |
 | all | 758 / 837 | 675 / 837 | 794 / 837 |
-| all, reference agrees with scikit-learn | 577 / 579 | 541 / 579 | 578 / 579 |
+| all, reference agrees with scikit-learn | being remeasured | being remeasured | being remeasured |
 
 Runs that sklearn2c does not win (median sklearn2c vs reference over those runs):
 

@@ -256,6 +256,7 @@ def main():
         return subprocess.run(cmd, capture_output=True, text=True).stdout.splitlines()[0]
 
     meta = {
+        "tl2cgen_marks_missing": refs.TL2CGEN_MARKS_MISSING,
         "seeds": seeds, "datasets": clf + REGRESSION, "target_rows": N_TARGET, "target_reps": REPS,
         "opt": tb.OPT, "cores": {k: {"name": v["name"], "flags": v["flags"], "qemu_machine": v["machine"]}
                                  for k, v in tb.CORES.items()},
