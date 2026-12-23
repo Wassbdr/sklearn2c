@@ -1,6 +1,10 @@
 # sklearn2c
 
-**Transpile a fitted scikit-learn estimator or Pipeline into a single dependency-free C99 file for microcontrollers, with the same output as `model.predict()`, checked by compiling and running the C.** Supports trees, forests, gradient boosting, linear models, MLPs and scaler pipelines in `float` (default) or `int16`/`int8` fixed point.
+A small microcontroller cannot run Python. sklearn2c turns a fitted scikit-learn model into one C file that runs there and gives the same answers as `model.predict()`.
+
+The C99 file has no dependencies. Trees, forests, gradient boosting, linear models, MLPs and scaler pipelines are supported, in `float` (default) or `int16`/`int8` fixed point. sklearn2c can compile the file with gcc and compare it with scikit-learn input by input.
+
+**Result:** on 153 models fitted on five small datasets that ship with scikit-learn, the compiled C differed from `predict()` on 0 of 283,523 inputs ([report](benchmarks/results/compare.md)). "Same" means identical class labels, and regression values within a rounding tolerance. The exceptions are listed under [Limits](#limits).
 
 ![sklearn2c exports a tree to C, checks it against predict() and runs a forest as Cortex-M0+ firmware in QEMU (real run)](showcase/demo.gif)
 
