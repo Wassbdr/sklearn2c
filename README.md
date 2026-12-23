@@ -58,7 +58,7 @@ Medians across datasets and seeds on ARMv6-M (`-Os`, no FPU). Forests have 20 tr
 | `MLPClassifier` | **3,790 / 208 / 76,536** | n/a | 9,004 / 560 / 86,191 | n/a | n/a |
 | `Ridge` | **1,788 / 72 / 1,997** | 3,816 / 184 / 4,317 | n/a | n/a | n/a |
 
-Where `sklearn2c` is larger: on mixed-leaf forests in default `exact` mode, preserving `predict()` class-probability sums takes more flash than one-vote-per-tree (`emlearn`/`micromlgen`). Passing `--vote majority` switches to one-vote-per-tree and wins **108 / 108** flash comparisons against `emlearn` (**72 / 72** vs `micromlgen`). It does not win RAM on 40 / 108 runs against `emlearn`, all on Cortex-M4F and M7 (18 ties, 22 runs with 4 to 16 bytes more), nor instructions on 29 / 72 runs against `micromlgen` on the same cores (8 to 70 instructions more per prediction).
+Where `sklearn2c` is larger: on mixed-leaf forests in default `exact` mode, preserving `predict()` class-probability sums takes more flash than one-vote-per-tree (`emlearn`/`micromlgen`). Passing `--vote majority` switches to one-vote-per-tree and wins **108 / 108** flash comparisons against `emlearn` (**72 / 72** vs `micromlgen`). It does not win RAM on 40 / 108 runs against `emlearn` and 14 / 72 against `micromlgen`, nor instructions on 29 / 72 runs against `micromlgen`, all on Cortex-M4F and M7.
 
 ## C ABI, `--selftest` and Python API
 
