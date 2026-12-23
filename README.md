@@ -6,7 +6,7 @@
 
 | [![demo video: train, export, verify, firmware in QEMU, comparison](showcase/videos/demo_still.png)](showcase/videos/demo.mp4) | [![explainer video: a decision tree becomes integer compares in C](showcase/videos/explainer_still.png)](showcase/videos/explainer.mp4) |
 |---|---|
-| [Demo](showcase/videos/demo.mp4): the full run in a terminal, with captions | [Explainer](showcase/videos/explainer.mp4): how a tree becomes integer compares, the packed vote, flash and RAM |
+| [Demo](showcase/videos/demo.mp4): the full run in a terminal, with captions | [Explainer](showcase/videos/explainer.mp4): how a tree becomes integer compares, the packed vote, flash and RAM (its chart says 10 trees; the measured forests have 20) |
 
 ## Quickstart
 
@@ -37,7 +37,7 @@ Across all 837 `(dataset, model, seed, core, reference)` pairs on Cortex-M0+, M4
 
 ### 2. Representative Cortex-M0+ footprint (flash B / RAM B / QEMU instructions)
 
-Medians across datasets and seeds on ARMv6-M (`-Os`, no FPU):
+Medians across datasets and seeds on ARMv6-M (`-Os`, no FPU). Forests have 20 trees; every model is defined in [`benchmarks/compare.py`](benchmarks/compare.py):
 
 | Estimator family | **sklearn2c** | m2cgen | emlearn | micromlgen | tl2cgen |
 |---|---:|---:|---:|---:|---:|

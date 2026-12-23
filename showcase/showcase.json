@@ -76,7 +76,7 @@
       "setup": "scikit-learn datasets iris, wine, breast_cancer, digits, diabetes; seeds 0, 1, 2; same fitted estimator for every tool; forest classifiers only; arm-none-eabi-gcc 10.3.1 -Os, linked firmware minus an empty firmware; Cortex-M0+, M4F, M7; QEMU 6.2.0 mps2 boards, -icount shift=0: executed instructions, not cycle-accurate; sklearn2c --vote majority differs from the majority-vote reference on 0 of 90,808 inputs"
     },
     {
-      "label": "RandomForestClassifier (10 trees) on Cortex-M0+, median flash / RAM / instructions",
+      "label": "RandomForestClassifier (20 trees) on Cortex-M0+, median flash / RAM / instructions",
       "value": "3,376 / 32 / 441 (emlearn 4,774 / 92 / 3,274, m2cgen 10,512 / 1,224 / 11,321)",
       "command": "python benchmarks/compare.py && python benchmarks/report.py --summary",
       "setup": "scikit-learn datasets iris, wine, breast_cancer, digits, diabetes; seeds 0, 1, 2; same fitted estimator for every tool; arm-none-eabi-gcc 10.3.1 -Os, linked firmware minus an empty firmware; Cortex-M0+, M4F, M7; QEMU 6.2.0 mps2 boards, -icount shift=0: executed instructions, not cycle-accurate; Cortex-M0+ binary on the mps2-an385 board"

@@ -57,7 +57,7 @@ results = [
      "command": CMD, "setup": f"{data}; forest classifiers only; {build}; {qemu}; sklearn2c --vote majority differs "
                               f"from the majority-vote reference on {summ['majority_agreement']['sklearn2c majority']['mismatches']} "
                               f"of {summ['majority_agreement']['sklearn2c majority']['inputs']:,} inputs"},
-    {"label": f"{RF} (10 trees) on Cortex-M0+, median flash / RAM / instructions",
+    {"label": f"{RF} (20 trees) on Cortex-M0+, median flash / RAM / instructions",
      "value": " / ".join(med("sklearn2c", "m0plus", k) for k in ("flash", "ram", "insn")) + " (emlearn "
               + " / ".join(med("emlearn", "m0plus", k) for k in ("flash", "ram", "insn")) + ", m2cgen "
               + " / ".join(med("m2cgen", "m0plus", k) for k in ("flash", "ram", "insn")) + ")",

@@ -219,7 +219,7 @@ def scene_bars(d, t, dur):
     idx = min(len(CORES) - 1, int(max(0.0, t - 0.5) / per))
     local = t - 0.5 - idx * per                    # time since this core came up
     heading(d, "3  measured on three Cortex-M cores", ease(t / 0.5) * out)
-    text(d, (110, 176), f"random forest of 10 trees, same model for every tool; {RUNS}", 30, DIM,
+    text(d, (110, 176), f"random forest of 20 trees, same model for every tool; {RUNS}", 30, DIM,
          ease((t - 0.3) / 0.5) * out)
     for i, (_, name) in enumerate(CORES):          # core tabs
         x0 = 1150 + i * 230
