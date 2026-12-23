@@ -14,8 +14,12 @@ The C99 file has no dependencies. Trees, forests, gradient boosting, linear mode
 
 ## Quickstart
 
+Needs Python 3.9 or later, and gcc on `PATH` for `--verify`. Install from this repository: the name `sklearn2c` on PyPI belongs to [another project](https://github.com/EmbeddedML/sklearn2c), so `pip install sklearn2c` does not install this tool.
+
 ```bash
-pip install .                                    # Python >= 3.9; gcc on PATH for --verify
+git clone https://github.com/Wassbdr/sklearn2c && cd sklearn2c
+python3 -m venv .venv && . .venv/bin/activate
+pip install .
 python examples/train_fault_classifier.py        # synthetic sensor data, labels 10/20/30 -> fault_tree.joblib
 sklearn2c fault_tree.joblib -o fault_tree.c --verify-data fault_test.csv --selftest fault_selftest.c
 gcc -std=c99 -Wall -Wextra -Werror fault_tree.c fault_selftest.c -o fault_selftest && ./fault_selftest
