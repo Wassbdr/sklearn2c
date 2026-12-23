@@ -97,12 +97,12 @@ doc = {
     "limits": [
         "Not smaller than every reference in every run: in the default exact mode, forests with mixed leaves "
         "take more flash than emlearn and micromlgen, which by default take a majority vote that does not reproduce "
-        "predict(); with --vote majority sklearn2c is smaller in flash in every run but still loses RAM on "
-        "Cortex-M4F and M7 in some runs and instructions to micromlgen on Cortex-M7.",
+        "predict(); with --vote majority sklearn2c is smaller in flash in every run but does not win RAM in some "
+        "runs on Cortex-M4F and M7, nor instructions against micromlgen on Cortex-M4F (6 runs) and M7.",
         "Instruction counts come from QEMU and are not cycle counts; no measurement on hardware. The Cortex-M0+ "
         "binary runs on a Cortex-M3 board model because QEMU has no Cortex-M0+ board.",
-        "Fixed-point output is not label-exact, and on Cortex-M0+ its integer front end still makes it slower "
-        "than float for tree models.",
+        "Fixed-point output is not label-exact. On Cortex-M0+, both int16 and int8 run more instructions than "
+        "float in 27 of the 29 tree rows of the fixed point table (the exceptions are on iris).",
         "Integer class labels only (int32); string labels must be encoded with LabelEncoder first.",
         "NaN (missing value) routing for HistGradientBoosting only; no categorical splits, no kernel SVM, KNN or predict_proba output; "
         "pipelines accept StandardScaler and MinMaxScaler steps only.",
