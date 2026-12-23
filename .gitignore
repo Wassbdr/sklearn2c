@@ -38,6 +38,8 @@ Thumbs.db
 # sklearn2c outputs (regenerate with the examples)
 *.joblib
 fault_test.csv
+/fault_*.c
+/fault_selftest
 /out/
 showcase/work/
 benchmarks/results/parity_quick.*
