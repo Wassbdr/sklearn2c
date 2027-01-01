@@ -377,6 +377,10 @@ def main():
     if args.bars:
         print_bars(json.loads((OUT / f"{stem}_summary.json").read_text()))
         return
+    if args.summary and not (OUT / f"{stem}.json").exists():  # clean clone: the raw runs are not committed
+        print(f"read {OUT / (stem + '_summary.json')}")
+        print_summary(json.loads((OUT / f"{stem}_summary.json").read_text()))
+        return
     text, verdict = render(json.loads((OUT / f"{stem}.json").read_text()))
     (OUT / f"{stem}.md").write_text(text)
     (OUT / f"{stem}_summary.json").write_text(json.dumps(verdict, indent=1) + "\n")
