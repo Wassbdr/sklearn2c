@@ -120,7 +120,7 @@ doc = {
         "Linear classifiers accumulate in float32: inputs within the rounding bound of the decision boundary "
         "can flip label.",
     ],
-    "role": "Started as a team project. I now develop and maintain it alone.",
+    "role": "Solo project: design, code, benchmarks and maintenance.",
     "repo": "https://github.com/Wassbdr/sklearn2c",
 }
 (ROOT / "showcase" / "showcase.json").write_text(json.dumps(doc, indent=2) + "\n")

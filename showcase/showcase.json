@@ -97,6 +97,6 @@
     "NaN (missing value) routing for HistGradientBoosting only; no categorical splits, no kernel SVM, KNN or predict_proba output; pipelines accept StandardScaler and MinMaxScaler steps only.",
     "Linear classifiers accumulate in float32: inputs within the rounding bound of the decision boundary can flip label."
   ],
-  "role": "Started as a team project. I now develop and maintain it alone.",
+  "role": "Solo project: design, code, benchmarks and maintenance.",
   "repo": "https://github.com/Wassbdr/sklearn2c"
 }
