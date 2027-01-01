@@ -22,6 +22,13 @@ Added
   `benchmarks/report.py --bars` prints flash and RAM per core as text bars.
 - `docs/tutorial.md` and `examples/firmware/`: a model in a bare-metal firmware, run in QEMU.
 
+Fixed
+- The benchmark adapter passed NaN to TL2cgen without its `missing = -1` marker. Remeasured: TL2cgen
+  differs on 2 of 188,092 inputs (1 model of 72), not 1,433 (16 models).
+
+Removed
+- `transpile_simple_model.py`: use `sklearn2c model.joblib -o generated_model.c --main --verify`.
+
 Changed
 - Trees compare IEEE-754 bit patterns with integer instructions; no FPU or soft-float
   call on the split path.

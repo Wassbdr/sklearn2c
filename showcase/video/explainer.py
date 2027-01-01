@@ -219,7 +219,7 @@ def scene_bars(d, t, dur):
     idx = min(len(CORES) - 1, int(max(0.0, t - 0.5) / per))
     local = t - 0.5 - idx * per                    # time since this core came up
     heading(d, "3  measured on three Cortex-M cores", ease(t / 0.5) * out)
-    text(d, (110, 176), f"random forest of 10 trees, same model for every tool; {RUNS}", 30, DIM,
+    text(d, (110, 176), f"random forest of 20 trees, same model for every tool; {RUNS}", 30, DIM,
          ease((t - 0.3) / 0.5) * out)
     for i, (_, name) in enumerate(CORES):          # core tabs
         x0 = 1150 + i * 230
@@ -266,7 +266,9 @@ def scene_end(d, t, dur):
         b = ease((t - 1.8 - 0.35 * i) / 0.5)
         x = 300 + i * 440
         text(d, (x, 560), tool, 34, DIM, b, anchor="ma")
-        text(d, (x, 612), f"{q['mismatches']:,}", 54, BAD if q["mismatches"] else OK, b, bold=True, anchor="ma")
+        m = q["mismatches"]
+        text(d, (x, 612), "n/a" if m is None else f"{m:,}", 54, DIM if m is None else BAD if m else OK, b,
+             bold=True, anchor="ma")
         text(d, (x, 684), f"of {q['inputs']:,}", 28, DIM, b, anchor="ma")
     c = ease((t - 4.0) / 0.6)
     box(d, (360, 800, 1560, 890), c)

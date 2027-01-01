@@ -16,6 +16,8 @@ from pathlib import Path
 import numpy as np
 
 TOOLS = ["sklearn2c", "m2cgen", "emlearn", "micromlgen", "tl2cgen"]
+# gen_tl2cgen sets data[i].missing = -1 on NaN. report.py withholds TL2cgen parity from results without this flag.
+TL2CGEN_MARKS_MISSING = True
 
 _FLOAT_BITS = """#include <stdint.h>
 #include <string.h>
@@ -155,7 +157,8 @@ def gen_tl2cgen(model, work: Path) -> Ref:
     real = re.search(r"void predict\(union Entry\* data, int pred_margin, (\w+)\* result\)", main).group(1)
     head = _FLOAT_BITS + '#include "tl2cgen_model/main.c"\nuint32_t bench_predict(const float *x) {\n' \
         f"    union Entry data[{n}];\n    {real} out[{k}] = {{0}};\n" \
-        f"    for (int i = 0; i < {n}; i++) data[i].fvalue = x[i];\n    predict(data, 1, out);\n"
+        f"    for (int i = 0; i < {n}; i++) {{\n        if (x[i] != x[i]) data[i].missing = -1;\n" \
+        "        else data[i].fvalue = x[i];\n    }\n    predict(data, 1, out);\n"
     if not _is_clf(model):
         tail = "    return float_bits((float)out[0]);\n}\n"
     elif k == 1:

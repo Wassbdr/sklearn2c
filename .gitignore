@@ -16,7 +16,6 @@ build/
 *.o
 *.out
 *.exe
-generated_model
 a.out
 
 # Models (optional - commit if needed)
@@ -39,7 +38,8 @@ Thumbs.db
 # sklearn2c outputs (regenerate with the examples)
 *.joblib
 fault_test.csv
-generated_model.c
+/fault_*.c
+/fault_selftest
 /out/
 showcase/work/
 benchmarks/results/parity_quick.*

@@ -27,6 +27,13 @@ def fmt(v):
     return f"{v:,.0f}"
 
 
+PENDING = "being remeasured"
+TL2CGEN_NOTE = (
+    "TL2cgen parity is being remeasured. " + 'The benchmark adapter passed NaN to TL2cgen without its `missing = -1` marker. This is fixed in `benchmarks/refs.py`, so the old TL2cgen count is not valid.'
+    + " " + "The TL2cgen programs that were measured did not test for that marker, so they were slightly shorter than with the fixed adapter. Its flash, RAM and instruction figures, and the wins against it, come from those programs and have not been remeasured. The missing test does not count in sklearn2c's favour."
+    + " The counts restricted to references that agree with `predict()` depend on it and are withheld too.")
+
+
 def render(data) -> tuple[str, dict]:
     meta, rows = data["meta"], [r for r in data["rows"] if "tool" in r]
     ok = [r for r in rows if r.get("supported")]
@@ -34,6 +41,7 @@ def render(data) -> tuple[str, dict]:
     for r in ok:
         by_job[(r["dataset"], r["model"], r["seed"])][r["tool"]] = r
     cores = list(meta["cores"])
+    stale = not meta.get("tl2cgen_marks_missing")
     model_names = sorted({r["model"] for r in ok}, key=lambda m: [r["model"] for r in rows].index(m))
     L = []
     w = L.append
@@ -44,7 +52,7 @@ def render(data) -> tuple[str, dict]:
     v = meta["versions"]
     w(f"- Data: scikit-learn bundled datasets {', '.join(meta['datasets'])}; 75/25 split. "
       f"Seeds {', '.join(map(str, meta['seeds']))} for the split and the estimator. "
-      "Every tool converts the same fitted estimator with its default options.")
+      "Every tool converts the same fitted estimator with its default options, except emlearn on trees and forests (`method=\"inline\", dtype=\"float\"`, see `benchmarks/refs.py`).")
     w(f"- Build: `{v['arm-none-eabi-gcc']}`, `{meta['opt']}`, `-ffunction-sections -fdata-sections`, "
       "`--gc-sections`, newlib-nano. " + " ".join(
           f"{c['name']}: `{' '.join(c['flags'])}`." for c in meta["cores"].values()))
@@ -91,12 +99,20 @@ def render(data) -> tuple[str, dict]:
         same = sum(all(c["same_as_host"] for c in r["cores"].values()) for r in rs)
         if tool in OURS and (bad or same != len(rs)):
             verdict["parity_ok"] = False
-        w(f"| {tool} | {len(rs)} | {bad} | {mism:,} / {n:,} | {same} / {len(rs)} |")
+        if stale and tool == "tl2cgen":
+            bad = mism = None
+            w(f"| {tool} | {len(rs)} | {PENDING} | {PENDING} / {n:,} | {same} / {len(rs)} |")
+        else:
+            w(f"| {tool} | {len(rs)} | {bad} | {mism:,} / {n:,} | {same} / {len(rs)} |")
         verdict.setdefault("parity", {})[tool] = {"models": len(rs), "models_with_mismatch": bad,
                                                   "mismatches": mism, "inputs": n}
     w("")
+    if stale:
+        w(TL2CGEN_NOTE + "\n")
     worst = defaultdict(list)
     for r in ok:
+        if stale and r["tool"] == "tl2cgen" and r["model"].startswith("HistGradientBoosting"):
+            continue
         if r["tool"] in REFS and r["parity"]["mismatches"]:
             worst[(r["tool"], r["model"])].append(r["parity"]["mismatches"] / r["parity"]["n"])
     if worst:
@@ -107,6 +123,8 @@ def render(data) -> tuple[str, dict]:
         if not r.get("supported") and r["tool"] in REFS:
             unsupported[r["tool"]].add(r["model"])
     w("Not converted: " + "; ".join(f"{t}: {', '.join(sorted(m))}" for t, m in unsupported.items()) + ".\n")
+    w("The `MLPRegressor` tested here is a `StandardScaler` + `MLPRegressor` Pipeline. emlearn 0.23.2 converts a "
+      "bare `MLPRegressor`, not this Pipeline.\n")
 
     # ---- resources ---------------------------------------------------------
     w("## Flash, RAM and instructions per prediction\n")
@@ -159,10 +177,10 @@ def render(data) -> tuple[str, dict]:
             w(f"| {ref} | " + " | ".join(line) + " |")
         w("| all | " + " | ".join(f"{total[k][0]} / {total[k][1]}" for k, _ in METRICS) + " |")
         w("| all, reference agrees with scikit-learn | " +
-          " | ".join(f"{exact[k][0]} / {exact[k][1]}" for k, _ in METRICS) + " |")
+          " | ".join(PENDING if stale else f"{exact[k][0]} / {exact[k][1]}" for k, _ in METRICS) + " |")
         w("")
         verdict[ours] = {k: total[k] for k, _ in METRICS}
-        verdict[ours + ", exact references"] = {k: exact[k] for k, _ in METRICS}
+        verdict[ours + ", exact references"] = {k: None if stale else exact[k] for k, _ in METRICS}
     if losses:
         w("Runs that sklearn2c does not win (median sklearn2c vs reference over those runs):\n")
         w("| build | reference | metric | core | model | runs | sklearn2c | reference |")
@@ -176,8 +194,8 @@ def render(data) -> tuple[str, dict]:
     maj = {job: tools for job, tools in by_job.items() if "sklearn2c majority" in tools}
     if maj:
         w("## Same semantics: one vote per tree\n")
-        w("emlearn and micromlgen let every tree of a forest classifier vote for one class. That is not "
-          "`predict()` when leaves hold several classes, which is where their mismatches above come from. "
+        w("With the options used here, emlearn and micromlgen let every tree of a forest classifier vote for one class. That is not "
+          "`predict()` when leaves hold several classes, which is where their mismatches above come from. emlearn 0.23.2 can also weight the votes (`leaf_bits` 3 to 8); that was not measured. "
           "`sklearn2c --vote majority` (`transpile(model, vote=\"majority\")`) emits the same rule, so the sizes "
           "below compare like with like. The reference for this mode is `sklearn2c.majority_vote_predict`: "
           "each tree votes for the first largest class of its leaf, ties go to the lowest class index.\n")
@@ -301,10 +319,12 @@ def render(data) -> tuple[str, dict]:
 def print_summary(verdict):
     print(f"\n{'tool':18s} {'models':>7s} {'inputs checked':>15s} {'differ from scikit-learn':>25s}")
     for tool, p in verdict["parity"].items():
-        print(f"{tool:18s} {p['models']:7d} {p['inputs']:15,d} {p['mismatches']:25,d}")
+        differ = PENDING if p["mismatches"] is None else f"{p['mismatches']:,}"
+        print(f"{tool:18s} {p['models']:7d} {p['inputs']:15,d} {differ:>25s}")
 
     def line(label, t):
-        print(f"  {label:26s}" + "".join(f"{f'{t[k][0]}/{t[k][1]}':>13s}" for k, _ in METRICS))
+        cells = (PENDING if t[k] is None else f"{t[k][0]}/{t[k][1]}" for k, _ in METRICS)
+        print(f"  {label:26s}" + "".join(f"{c:>18s}" if c == PENDING else f"{c:>13s}" for c in cells))
 
     print(f"\n{'strictly smaller: wins/runs':28s}" + "".join(f"{name:>13s}" for _, name in METRICS))
     print("default build (equals predict), 3 Cortex-M cores, against")

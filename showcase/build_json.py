@@ -31,7 +31,18 @@ def loss(q):
     return summ["quant_loss"][q]
 
 
-refs = ", ".join(f"{t} {par[t]['mismatches']:,} / {par[t]['inputs']:,}" for t in ["m2cgen", "emlearn", "micromlgen", "tl2cgen"])
+PENDING = "being remeasured"
+
+
+def differ(t):
+    m = par[t]["mismatches"]
+    return f"{PENDING if m is None else f'{m:,}'} / {par[t]['inputs']:,}"
+
+
+refs = ", ".join(f"{t} {differ(t)}" for t in ["m2cgen", "emlearn", "micromlgen", "tl2cgen"])
+exact = summ["sklearn2c, exact references"]
+exact_value = PENDING if None in exact.values() else " ; ".join(
+    f"{n} {wins('sklearn2c, exact references', k)}" for k, n in [("flash", "flash"), ("ram", "RAM"), ("insn", "instructions")])
 RF = "RandomForestClassifier"
 results = [
     {"label": f"Compiled-C outputs that differ from scikit-learn predict(), {par['sklearn2c']['models']} models",
@@ -39,7 +50,7 @@ results = [
      "setup": f"{data}; test rows + 1000 random rows + inputs on, below and above every split value + NaN rows for HistGradientBoosting; "
               "labels exact, regression within 1e-5 relative (1e-4 for MLP regressors)"},
     {"label": "Same check for the reference tools (inputs that differ / checked)", "value": refs, "command": CMD,
-     "setup": f"{data}; m2cgen 0.10.0, emlearn 0.23.2, micromlgen 1.1.28, tl2cgen 1.0.0, default options"},
+     "setup": f"{data}; m2cgen 0.10.0, emlearn 0.23.2, micromlgen 1.1.28, tl2cgen 1.0.0, default options except emlearn trees (method=inline, dtype=float); TL2cgen parity remeasured with benchmarks/tl2cgen_parity.py after the adapter was fixed to mark NaN as missing"},
     {"label": "Runs with less flash than the reference", "value": wins("sklearn2c", "flash"), "command": CMD,
      "setup": f"{data}; one run per (dataset, model, seed, core, reference); {build}"},
     {"label": "Runs with less RAM (static + peak stack) than the reference", "value": wins("sklearn2c", "ram"),
@@ -47,8 +58,7 @@ results = [
     {"label": "Runs with fewer instructions per prediction than the reference", "value": wins("sklearn2c", "insn"),
      "command": CMD, "setup": f"{data}; {qemu}"},
     {"label": "Same three counts against references that return the scikit-learn output on every input",
-     "value": " ; ".join(f"{n} {wins('sklearn2c, exact references', k)}"
-                         for k, n in [("flash", "flash"), ("ram", "RAM"), ("insn", "instructions")]),
+     "value": exact_value,
      "command": CMD, "setup": f"{data}; {build}; {qemu}"},
     {"label": "Same semantics: runs where sklearn2c --vote majority is smaller than emlearn / micromlgen "
               "(flash, RAM, instructions)",
@@ -57,7 +67,7 @@ results = [
      "command": CMD, "setup": f"{data}; forest classifiers only; {build}; {qemu}; sklearn2c --vote majority differs "
                               f"from the majority-vote reference on {summ['majority_agreement']['sklearn2c majority']['mismatches']} "
                               f"of {summ['majority_agreement']['sklearn2c majority']['inputs']:,} inputs"},
-    {"label": f"{RF} (10 trees) on Cortex-M0+, median flash / RAM / instructions",
+    {"label": f"{RF} (20 trees) on Cortex-M0+, median flash / RAM / instructions",
      "value": " / ".join(med("sklearn2c", "m0plus", k) for k in ("flash", "ram", "insn")) + " (emlearn "
               + " / ".join(med("emlearn", "m0plus", k) for k in ("flash", "ram", "insn")) + ", m2cgen "
               + " / ".join(med("m2cgen", "m0plus", k) for k in ("flash", "ram", "insn")) + ")",
@@ -96,20 +106,21 @@ doc = {
     "results": results,
     "limits": [
         "Not smaller than every reference in every run: in the default exact mode, forests with mixed leaves "
-        "take more flash than emlearn and micromlgen, which take a majority vote that does not reproduce "
-        "predict(); with --vote majority sklearn2c is smaller in flash in every run but still loses RAM on "
-        "Cortex-M4F and M7 in some runs and instructions to micromlgen on Cortex-M7.",
+        "take more flash than emlearn and micromlgen, which by default take a majority vote that does not reproduce "
+        "predict(); with --vote majority sklearn2c is smaller in flash in every run but does not win RAM in some "
+        "runs on Cortex-M4F and M7, nor instructions against micromlgen on Cortex-M4F (6 runs) and M7.",
+        "The TL2cgen programs measured for flash, RAM and instructions did not test for missing values, so they were slightly shorter than with the fixed adapter; not remeasured.",
         "Instruction counts come from QEMU and are not cycle counts; no measurement on hardware. The Cortex-M0+ "
         "binary runs on a Cortex-M3 board model because QEMU has no Cortex-M0+ board.",
-        "Fixed-point output is not label-exact, and on Cortex-M0+ its integer front end still makes it slower "
-        "than float for tree models.",
+        "Fixed-point output is not label-exact. On Cortex-M0+, both int16 and int8 run more instructions than "
+        "float in 27 of the 29 tree rows of the fixed point table (the exceptions are on iris).",
         "Integer class labels only (int32); string labels must be encoded with LabelEncoder first.",
         "NaN (missing value) routing for HistGradientBoosting only; no categorical splits, no kernel SVM, KNN or predict_proba output; "
         "pipelines accept StandardScaler and MinMaxScaler steps only.",
         "Linear classifiers accumulate in float32: inputs within the rounding bound of the decision boundary "
         "can flip label.",
     ],
-    "role": "Started as a team project. I now develop and maintain it alone.",
+    "role": "Solo project: design, code, benchmarks and maintenance.",
     "repo": "https://github.com/Wassbdr/sklearn2c",
 }
 (ROOT / "showcase" / "showcase.json").write_text(json.dumps(doc, indent=2) + "\n")
