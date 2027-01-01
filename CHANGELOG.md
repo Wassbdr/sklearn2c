@@ -25,6 +25,8 @@ Added
 Fixed
 - The benchmark adapter passed NaN to TL2cgen without its `missing = -1` marker. Remeasured: TL2cgen
   differs on 2 of 188,092 inputs (1 model of 72), not 1,433 (16 models).
+- `benchmarks/report.py --summary` and `showcase/make_poster.py` work from a clean clone: they read the
+  committed results when the raw runs (`compare.json`) are absent.
 
 Removed
 - `transpile_simple_model.py`: use `sklearn2c model.joblib -o generated_model.c --main --verify`.

@@ -10,7 +10,7 @@ The C99 file has no dependencies. Trees, forests, gradient boosting, linear mode
 
 | [![demo video: train, export, verify, firmware in QEMU, comparison](showcase/videos/demo_still.png)](showcase/videos/demo.mp4) | [![explainer video: a decision tree becomes integer compares in C](showcase/videos/explainer_still.png)](showcase/videos/explainer.mp4) |
 |---|---|
-| [Demo](showcase/videos/demo.mp4): the full run in a terminal, with captions (its comparison still shows the old TL2cgen count and the old counts against exact references) | [Explainer](showcase/videos/explainer.mp4): how a tree becomes integer compares, the packed vote, flash and RAM (its chart says 10 trees, the measured forests have 20; its last screen shows the old TL2cgen count) |
+| [Demo](showcase/videos/demo.mp4): the full run in a terminal, with captions (its comparison still shows the old TL2cgen count and the old counts against exact references) | [Explainer](showcase/videos/explainer.mp4): how a tree becomes integer compares, the packed vote, flash and RAM |
 
 ## Quickstart
 

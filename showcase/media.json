@@ -49,7 +49,7 @@
     {
       "path": "showcase/videos/explainer.mp4",
       "kind": "explainer_video",
-      "bytes": 2005117,
+      "bytes": 2000998,
       "generated_by": [
         "showcase/video/explainer.py"
       ],
@@ -84,7 +84,7 @@
     {
       "path": "showcase/poster.png",
       "kind": "poster",
-      "bytes": 158442,
+      "bytes": 161811,
       "generated_by": [
         "showcase/make_poster.py"
       ],

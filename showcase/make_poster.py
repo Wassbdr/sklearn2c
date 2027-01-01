@@ -2,8 +2,9 @@
 """showcase/poster.png (1280x720): Python model | generated C | parity table.
 
 Everything is computed here: the model is trained (seed 0), transpiled, and the
-numbers are read from benchmarks/results/compare*.json written by compare.py and report.py."""
+numbers are read from benchmarks/results/compare_summary.json and compare.md, written by report.py."""
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -50,8 +51,7 @@ joblib.dump(model, "fault_tree.joblib")
                     report.summary().split(" (")[0], "(" + report.summary().split(" (", 1)[1]]
 
 summ = json.loads((ROOT / "benchmarks" / "results" / "compare_summary.json").read_text())
-cmp_ = json.loads((ROOT / "benchmarks" / "results" / "compare.json").read_text())
-ok_rows = [r for r in cmp_["rows"] if r.get("supported")]
+compare_md = (ROOT / "benchmarks" / "results" / "compare.md").read_text()
 
 fig = plt.figure(figsize=(12.8, 7.2), dpi=100, facecolor=BG)
 fig.text(0.03, 0.93, "sklearn2c", color=ACC, fontsize=30, weight="bold")
@@ -104,20 +104,12 @@ for x, h in zip(xs, ["reference", "flash", "RAM", "instr."]):
     text(x, 0.548, h, DIM, "left" if x < 0.1 else "right")
 wins = {}
 for ref in ["m2cgen", "emlearn", "micromlgen", "tl2cgen"]:
-    wins[ref] = {k: [0, 0] for k in ("flash", "ram", "insn")}
-jobs = {}
-for r in ok_rows:
-    jobs.setdefault((r["dataset"], r["model"], r["seed"]), {})[r["tool"]] = r
-for tools in jobs.values():
-    for ref in wins:
-        if ref not in tools:
-            continue
-        for core in tools["sklearn2c"]["cores"]:
-            for k in ("flash", "ram", "insn"):
-                v = [c["ram_static"] + c["stack"] if k == "ram" else c[k]
-                     for c in (tools["sklearn2c"]["cores"][core], tools[ref]["cores"][core])]
-                wins[ref][k][0] += v[0] < v[1]
-                wins[ref][k][1] += 1
+    # the first "wins / runs" table of compare.md is the default build
+    row = re.search(rf"^\| {ref} \| (\d+) / (\d+) \| (\d+) / (\d+) \| (\d+) / (\d+) \|$", compare_md, re.M)
+    n = [int(v) for v in row.groups()]
+    wins[ref] = {"flash": n[0:2], "ram": n[2:4], "insn": n[4:6]}
+for k in ("flash", "ram", "insn"):
+    assert [sum(w[k][i] for w in wins.values()) for i in (0, 1)] == summ["sklearn2c"][k], k
 table = [(ref, [f"{w[k][0]}/{w[k][1]}" for k in ("flash", "ram", "insn")]) for ref, w in wins.items()]
 table.append(("all", [f"{summ['sklearn2c'][k][0]}/{summ['sklearn2c'][k][1]}" for k in ("flash", "ram", "insn")]))
 exact = summ["sklearn2c, exact references"]
@@ -126,13 +118,14 @@ for i, (name, vals) in enumerate(table):
     y = 0.496 - i * 0.052
     for x, v in zip(xs, [name, *vals]):
         text(x, y, v, FG, "left" if x < 0.1 else "right")
-meta = cmp_["meta"]
-ax.text(0.03, 0.165, f"data: {', '.join(meta['datasets'])}\n"
-        f"seeds {', '.join(map(str, meta['seeds']))}; Cortex-M0+, M4F, M7\n"
-        "flash, RAM: arm-none-eabi-gcc -Os, linked\n"
-        "instructions: QEMU -icount, not cycles\n"
-        "exact refs: reference equals predict()", color=DIM, fontsize=8.4, va="top",
-        transform=ax.transAxes, family=MONO, linespacing=1.45)
+meta = summ["meta"]
+for i, line in enumerate([  # one call per line: the height of a multi-line text depends on the matplotlib version
+        f"data: {', '.join(meta['datasets'])}",
+        f"seeds {', '.join(map(str, meta['seeds']))}; Cortex-M0+, M4F, M7",
+        "flash, RAM: arm-none-eabi-gcc -Os, linked",
+        "instructions: QEMU -icount, not cycles",
+        "exact refs: reference equals predict()"]):
+    text(0.03, 0.145 - i * 0.03, line, DIM, size=8.4)
 p = par["sklearn2c"]
 fig.text(0.03, 0.045, f"{p['inputs']:,} inputs compared across {p['models']} models, {p['mismatches']} mismatches.   "
          "pip install .  ->  sklearn2c model.joblib -o model.c --verify", color=FG, fontsize=11)
