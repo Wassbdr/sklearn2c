@@ -41,9 +41,9 @@
     },
     {
       "label": "Same check for the reference tools (inputs that differ / checked)",
-      "value": "m2cgen 2 / 158,826, emlearn 9,175 / 141,465, micromlgen 7,347 / 97,440, tl2cgen being remeasured / 188,092",
+      "value": "m2cgen 2 / 158,826, emlearn 9,175 / 141,465, micromlgen 7,347 / 97,440, tl2cgen 2 / 188,092",
       "command": "python benchmarks/compare.py && python benchmarks/report.py --summary",
-      "setup": "scikit-learn datasets iris, wine, breast_cancer, digits, diabetes; seeds 0, 1, 2; same fitted estimator for every tool; m2cgen 0.10.0, emlearn 0.23.2, micromlgen 1.1.28, tl2cgen 1.0.0, default options except emlearn trees (method=inline, dtype=float); TL2cgen count being remeasured: the adapter passed NaN without its missing = -1 marker, fixed in benchmarks/refs.py, so the old count is not valid"
+      "setup": "scikit-learn datasets iris, wine, breast_cancer, digits, diabetes; seeds 0, 1, 2; same fitted estimator for every tool; m2cgen 0.10.0, emlearn 0.23.2, micromlgen 1.1.28, tl2cgen 1.0.0, default options except emlearn trees (method=inline, dtype=float); TL2cgen parity remeasured with benchmarks/tl2cgen_parity.py after the adapter was fixed to mark NaN as missing"
     },
     {
       "label": "Runs with less flash than the reference",
@@ -65,7 +65,7 @@
     },
     {
       "label": "Same three counts against references that return the scikit-learn output on every input",
-      "value": "being remeasured",
+      "value": "flash 622 / 624 ; RAM 597 / 624 ; instructions 606 / 624",
       "command": "python benchmarks/compare.py && python benchmarks/report.py --summary",
       "setup": "scikit-learn datasets iris, wine, breast_cancer, digits, diabetes; seeds 0, 1, 2; same fitted estimator for every tool; arm-none-eabi-gcc 10.3.1 -Os, linked firmware minus an empty firmware; Cortex-M0+, M4F, M7; QEMU 6.2.0 mps2 boards, -icount shift=0: executed instructions, not cycle-accurate"
     },

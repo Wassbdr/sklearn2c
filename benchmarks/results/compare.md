@@ -25,9 +25,9 @@ Models with at least one disagreeing input, out of the models the tool converted
 | m2cgen | 84 | 1 | 2 / 158,826 | 84 / 84 |
 | emlearn | 69 | 55 | 9,175 / 141,465 | 69 / 69 |
 | micromlgen | 54 | 14 | 7,347 / 97,440 | 54 / 54 |
-| tl2cgen | 72 | being remeasured | being remeasured / 188,092 | 72 / 72 |
+| tl2cgen | 72 | 1 | 2 / 188,092 | 72 / 72 |
 
-TL2cgen parity is being remeasured. The benchmark adapter passed NaN to TL2cgen without its `missing = -1` marker. This is fixed in `benchmarks/refs.py`, so the old TL2cgen count is not valid. The TL2cgen programs that were measured did not test for that marker, so they were slightly shorter than with the fixed adapter. Its flash, RAM and instruction figures, and the wins against it, come from those programs and have not been remeasured. The missing test does not count in sklearn2c's favour. The counts restricted to references that agree with `predict()` depend on it and are withheld too.
+TL2cgen parity was remeasured on 2027-01-01 with `python benchmarks/tl2cgen_parity.py` (Python 3.10, scikit-learn 1.7.2, gcc 15.2). An earlier version of this report gave 16 models and 1,433 inputs: the benchmark adapter passed NaN to TL2cgen without its `missing = -1` marker. That was our error, not TL2cgen's. Its flash, RAM and instruction figures were not remeasured. They come from programs that did not test for that marker, so they were slightly shorter than with the fixed adapter. The missing test does not count in sklearn2c's favour.
 
 Reference mismatches by model (share of inputs, worst run): emlearn DecisionTreeClassifier 1.3%; emlearn DecisionTreeRegressor 0.7%; emlearn ExtraTreesClassifier 22.6%; emlearn ExtraTreesRegressor 4.4%; emlearn RandomForestClassifier 1.4%; emlearn RandomForestClassifier(min_samples_leaf=5) 25.4%; emlearn RandomForestRegressor 8.4%; m2cgen ExtraTreesClassifier 0.0%; micromlgen LogisticRegression 100.0%; micromlgen RandomForestClassifier(min_samples_leaf=5) 24.6%; tl2cgen ExtraTreesClassifier 0.0%.
 
@@ -121,7 +121,7 @@ Per (dataset, model, seed, core) where the reference converted the model: runs i
 | micromlgen | 128 / 162 | 128 / 162 | 130 / 162 |
 | tl2cgen | 216 / 216 | 216 / 216 | 216 / 216 |
 | all | 758 / 837 | 725 / 837 | 767 / 837 |
-| all, reference agrees with scikit-learn | being remeasured | being remeasured | being remeasured |
+| all, reference agrees with scikit-learn | 622 / 624 | 597 / 624 | 606 / 624 |
 
 **sklearn2c inline**
 
@@ -132,7 +132,7 @@ Per (dataset, model, seed, core) where the reference converted the model: runs i
 | micromlgen | 128 / 162 | 113 / 162 | 147 / 162 |
 | tl2cgen | 216 / 216 | 213 / 216 | 216 / 216 |
 | all | 758 / 837 | 675 / 837 | 794 / 837 |
-| all, reference agrees with scikit-learn | being remeasured | being remeasured | being remeasured |
+| all, reference agrees with scikit-learn | 622 / 624 | 586 / 624 | 623 / 624 |
 
 Runs that sklearn2c does not win (median sklearn2c vs reference over those runs):
 

@@ -50,7 +50,7 @@ results = [
      "setup": f"{data}; test rows + 1000 random rows + inputs on, below and above every split value + NaN rows for HistGradientBoosting; "
               "labels exact, regression within 1e-5 relative (1e-4 for MLP regressors)"},
     {"label": "Same check for the reference tools (inputs that differ / checked)", "value": refs, "command": CMD,
-     "setup": f"{data}; m2cgen 0.10.0, emlearn 0.23.2, micromlgen 1.1.28, tl2cgen 1.0.0, default options except emlearn trees (method=inline, dtype=float); TL2cgen count being remeasured: the adapter passed NaN without its missing = -1 marker, fixed in benchmarks/refs.py, so the old count is not valid"},
+     "setup": f"{data}; m2cgen 0.10.0, emlearn 0.23.2, micromlgen 1.1.28, tl2cgen 1.0.0, default options except emlearn trees (method=inline, dtype=float); TL2cgen parity remeasured with benchmarks/tl2cgen_parity.py after the adapter was fixed to mark NaN as missing"},
     {"label": "Runs with less flash than the reference", "value": wins("sklearn2c", "flash"), "command": CMD,
      "setup": f"{data}; one run per (dataset, model, seed, core, reference); {build}"},
     {"label": "Runs with less RAM (static + peak stack) than the reference", "value": wins("sklearn2c", "ram"),

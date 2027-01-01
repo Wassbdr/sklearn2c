@@ -39,13 +39,13 @@ Checked on compiled C binaries across test rows, random probes, exact float32 sp
 | m2cgen `0.10.0` | 84 | 1 | 2 / 158,826 |
 | emlearn `0.23.2` | 69 | 55 | 9,175 / 141,465 |
 | micromlgen `1.1.28` | 54 | 14 | 7,347 / 97,440 |
-| tl2cgen `1.0.0` | 72 | being remeasured | being remeasured / 188,092 |
+| tl2cgen `1.0.0` | 72 | 1 | 2 / 188,092 |
 
-TL2cgen is being remeasured. The benchmark adapter passed NaN to TL2cgen without its `missing = -1` marker. This is fixed in `benchmarks/refs.py`, so the old TL2cgen count is not valid.
+TL2cgen parity was remeasured on 2027-01-01 with `python benchmarks/tl2cgen_parity.py` (Python 3.10, scikit-learn 1.7.2, gcc 15.2). An earlier version of this table gave 16 models and 1,433 inputs: the benchmark adapter passed NaN to TL2cgen without its `missing = -1` marker. That was our error, not TL2cgen's.
 
 Each reference runs with its default options, except emlearn on trees and forests (`method="inline"`, `dtype="float"`), through the adapters in [`benchmarks/refs.py`](benchmarks/refs.py). These tools do not all aim at what is measured here. By default emlearn and micromlgen give one vote per tree (compared like for like with `--vote majority` below). emlearn also has a weighted vote (`leaf_bits` 3 to 8), which was not measured. m2cgen targets many languages, and TL2cgen is a general tree compiler rather than a microcontroller tool. Part of the micromlgen count comes from binary `LogisticRegression`, where version 1.1.28 returns the other class.
 
-Across all 837 `(dataset, model, seed, core, reference)` pairs on Cortex-M0+, M4F and M7 (`arm-none-eabi-gcc -Os`, QEMU `mps2`), `sklearn2c` uses strictly less flash on **758 / 837** runs, less RAM (static + painted peak stack) on **725 / 837**, and fewer instructions on **767 / 837**. The same count restricted to references that agree with `predict()` is being remeasured, because it depends on which TL2cgen models agree.
+Across all 837 `(dataset, model, seed, core, reference)` pairs on Cortex-M0+, M4F and M7 (`arm-none-eabi-gcc -Os`, QEMU `mps2`), `sklearn2c` uses strictly less flash on **758 / 837** runs, less RAM (static + painted peak stack) on **725 / 837**, and fewer instructions on **767 / 837**. Against references that agree with `predict()` on every checked input, the counts are **622 / 624** flash, **597 / 624** RAM and **606 / 624** instructions.
 
 The TL2cgen programs that were measured did not test for that marker, so they were slightly shorter than with the fixed adapter. Its flash, RAM and instruction figures, and the wins against it, come from those programs and have not been remeasured. The missing test does not count in sklearn2c's favour.
 

@@ -23,8 +23,8 @@ Added
 - `docs/tutorial.md` and `examples/firmware/`: a model in a bare-metal firmware, run in QEMU.
 
 Fixed
-- The benchmark adapter passed NaN to TL2cgen without its `missing = -1` marker. TL2cgen parity and the
-  counts against exact references are being remeasured.
+- The benchmark adapter passed NaN to TL2cgen without its `missing = -1` marker. Remeasured: TL2cgen
+  differs on 2 of 188,092 inputs (1 model of 72), not 1,433 (16 models).
 
 Removed
 - `transpile_simple_model.py`: use `sklearn2c model.joblib -o generated_model.c --main --verify`.
